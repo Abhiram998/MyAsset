@@ -138,15 +138,15 @@ function adaptSqlForPostgres(sql) {
         }
     }
 
-    // 8. Boolean comparisons: is_resolved = 0/1, is_completed = 0/1, is_required = 0/1
-    converted = converted.replace(/\b(is_resolved|is_completed|is_required)\s*=\s*0\b/gi, '$1 = FALSE');
-    converted = converted.replace(/\b(is_resolved|is_completed|is_required)\s*=\s*1\b/gi, '$1 = TRUE');
-    converted = converted.replace(/\b(is_resolved|is_completed|is_required)\s*!=\s*0\b/gi, '$1 = TRUE');
-    converted = converted.replace(/\b(is_resolved|is_completed|is_required)\s*!=\s*1\b/gi, '$1 = FALSE');
+    // 8. Boolean comparisons: is_resolved, is_completed, is_required, is_active = 0/1
+    converted = converted.replace(/\b(is_resolved|is_completed|is_required|is_active)\s*=\s*0\b/gi, '$1 = FALSE');
+    converted = converted.replace(/\b(is_resolved|is_completed|is_required|is_active)\s*=\s*1\b/gi, '$1 = TRUE');
+    converted = converted.replace(/\b(is_resolved|is_completed|is_required|is_active)\s*!=\s*0\b/gi, '$1 = TRUE');
+    converted = converted.replace(/\b(is_resolved|is_completed|is_required|is_active)\s*!=\s*1\b/gi, '$1 = FALSE');
 
     // 9. Boolean literals in INSERT statements
-    converted = converted.replace(/(is_completed|is_resolved|is_required)\s*\)\s*VALUES\s*\((.*?)(,\s*)0(\s*\))/gi, '$1) VALUES ($2$3FALSE$4');
-    converted = converted.replace(/(is_completed|is_resolved|is_required)\s*\)\s*VALUES\s*\((.*?)(,\s*)1(\s*\))/gi, '$1) VALUES ($2$3TRUE$4');
+    converted = converted.replace(/(is_completed|is_resolved|is_required|is_active)\s*\)\s*VALUES\s*\((.*?)(,\s*)0(\s*\))/gi, '$1) VALUES ($2$3FALSE$4');
+    converted = converted.replace(/(is_completed|is_resolved|is_required|is_active)\s*\)\s*VALUES\s*\((.*?)(,\s*)1(\s*\))/gi, '$1) VALUES ($2$3TRUE$4');
 
     // 10. Parameter placeholders (? -> $1, $2, ...)
     converted = replacePlaceholders(converted);

@@ -8,6 +8,14 @@ const rateLimit = require('express-rate-limit');
 
 dotenv.config({ path: path.join(__dirname, '../.env') });
 
+const { validateAuthConfig } = require('./config/auth.config');
+try {
+    validateAuthConfig();
+} catch (authErr) {
+    console.error(`[MyAsset] FATAL AUTH CONFIGURATION ERROR: ${authErr.message}`);
+    throw authErr;
+}
+
 const { getDatabaseMode, runMigrations } = require('./db/database');
 // Enforce fail-fast check: fail clearly at startup in production if PostgreSQL config is missing
 try {

@@ -13,5 +13,6 @@ router.get('/roles', requireRole(['ADMIN', 'OPERATIONS MANAGER']), userControlle
 router.get('/', requireRole(['ADMIN', 'OPERATIONS MANAGER']), userController.getAllUsers);
 router.post('/', requireRole(['ADMIN']), userController.createUser);
 router.patch('/:id/role', requireRole(['ADMIN']), userController.updateUserRole);
+router.patch('/:id/status', requireRole(['ADMIN']), userController.updateUserStatus);
 
 module.exports = router;

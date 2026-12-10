@@ -1,5 +1,5 @@
 const { connect } = require('../db/database');
-const bcrypt = require('bcrypt');
+const { validateNewPassword, hashPassword } = require('../utils/password');
 
 class EmployeeRepository {
     async findAll(user, filters = {}) {
@@ -121,19 +121,25 @@ class EmployeeRepository {
             }
 
             if (email && password) {
+                const pwCheck = validateNewPassword(password);
+                if (!pwCheck.valid) {
+                    const err = new Error(pwCheck.error);
+                    err.status = 400;
+                    throw err;
+                }
                 if (!resolvedRoleId) {
                     const defaultRole = await db.prepare("SELECT id FROM roles WHERE name = 'FIELD WORKER'").get();
                     resolvedRoleId = defaultRole ? defaultRole.id : 5;
                 }
-                const existing = await db.prepare('SELECT id FROM users WHERE email = ?').get(email);
+                const existing = await db.prepare('SELECT id FROM users WHERE LOWER(email) = LOWER(?)').get(email.trim());
                 if (existing) {
                     throw new Error('A user account with this email already exists');
                 }
-                const password_hash = bcrypt.hashSync(password, 10);
+                const password_hash = await hashPassword(password);
                 const userRes = await db.prepare(`
-                    INSERT INTO users (organization_id, email, password_hash, role_id)
-                    VALUES (?, ?, ?, ?)
-                `).run(user.organization_id, email, password_hash, resolvedRoleId);
+                    INSERT INTO users (organization_id, email, password_hash, role_id, is_active, token_version)
+                    VALUES (?, ?, ?, ?, TRUE, 1)
+                `).run(user.organization_id, email.trim().toLowerCase(), password_hash, resolvedRoleId);
                 userId = userRes.lastInsertRowid;
             }
 
@@ -189,8 +195,19 @@ class EmployeeRepository {
                     const r = await db.prepare('SELECT id FROM roles WHERE UPPER(name) = UPPER(?)').get(String(role_name).trim());
                     if (r) targetRoleId = r.id;
                 }
-                if (targetRoleId) {
-                    await db.prepare('UPDATE users SET role_id = ? WHERE id = ? AND organization_id = ?')
+                if (targetRoleId && Number(targetRoleId) !== Number(employee.role_id)) {
+                    const targetRole = await db.prepare('SELECT id, name FROM roles WHERE id = ?').get(targetRoleId);
+                    if (targetRole && employee.role_name === 'ADMIN' && targetRole.name !== 'ADMIN') {
+                        const adminCountRow = await db.prepare(`
+                            SELECT COUNT(*) as count FROM users u
+                            JOIN roles r ON u.role_id = r.id
+                            WHERE u.organization_id = ? AND r.name = 'ADMIN' AND u.is_active = TRUE
+                        `).get(user.organization_id);
+                        if ((adminCountRow?.count || 0) <= 1) {
+                            throw new Error('Cannot demote the last active organization administrator');
+                        }
+                    }
+                    await db.prepare('UPDATE users SET role_id = ?, token_version = COALESCE(token_version, 1) + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND organization_id = ?')
                         .run(targetRoleId, employee.user_id, user.organization_id);
                 }
             }

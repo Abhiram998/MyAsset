@@ -75,20 +75,17 @@ async function runPgMigrations() {
     if (!isPostgresConfigured()) {
         throw new Error('Cannot run PostgreSQL migrations: connection string not configured');
     }
-    
+
     const clientPool = getPool();
-    const schemaPath = path.join(__dirname, 'migrations_pg', '001_postgres_schema.sql');
-    
-    if (!fs.existsSync(schemaPath)) {
-        throw new Error(`Postgres schema file not found at: ${schemaPath}`);
+    const migrationsDir = path.join(__dirname, 'migrations_pg');
+
+    if (!fs.existsSync(migrationsDir)) {
+        throw new Error(`Postgres migrations directory not found at: ${migrationsDir}`);
     }
 
-    console.log('Applying PostgreSQL migrations from:', schemaPath);
-    const sql = fs.readFileSync(schemaPath, 'utf8');
-
+    const files = fs.readdirSync(migrationsDir).filter(f => f.endsWith('.sql')).sort();
     const client = await clientPool.connect();
     try {
-        await client.query('BEGIN');
         await client.query(`
             CREATE TABLE IF NOT EXISTS migrations (
                 id SERIAL PRIMARY KEY,
@@ -96,24 +93,32 @@ async function runPgMigrations() {
                 applied_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
             );
         `);
-        const migrationCheck = await client.query('SELECT name FROM migrations WHERE name = $1', ['001_postgres_schema.sql']);
-        const userTableCheck = await client.query("SELECT to_regclass('public.users') AS tbl");
-        const usersExist = userTableCheck.rows[0] && userTableCheck.rows[0].tbl !== null;
 
-        if (migrationCheck.rows.length === 0 || !usersExist) {
-            console.log('Applying PostgreSQL migrations from:', schemaPath);
-            await client.query(sql);
-            await client.query(`
-                INSERT INTO migrations (name) VALUES ('001_postgres_schema.sql')
-                ON CONFLICT (name) DO NOTHING;
-            `);
-            console.log('✅ PostgreSQL migrations applied successfully');
-        } else {
-            console.log('✅ PostgreSQL migrations already applied and verified');
+        const appliedRes = await client.query('SELECT name FROM migrations');
+        const appliedNames = new Set(appliedRes.rows.map(r => r.name));
+
+        for (const file of files) {
+            if (appliedNames.has(file)) {
+                continue;
+            }
+            const schemaPath = path.join(migrationsDir, file);
+            const sql = fs.readFileSync(schemaPath, 'utf8');
+            console.log(`Applying PostgreSQL migration: ${file}`);
+            await client.query('BEGIN');
+            try {
+                await client.query(sql);
+                await client.query(
+                    'INSERT INTO migrations (name) VALUES ($1) ON CONFLICT (name) DO NOTHING',
+                    [file]
+                );
+                await client.query('COMMIT');
+            } catch (migErr) {
+                await client.query('ROLLBACK');
+                throw migErr;
+            }
         }
-        await client.query('COMMIT');
+        console.log('✅ PostgreSQL migrations verified');
     } catch (err) {
-        await client.query('ROLLBACK');
         console.error('❌ PostgreSQL migration failed:', err);
         throw err;
     } finally {

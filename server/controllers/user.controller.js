@@ -1,6 +1,6 @@
-const bcrypt = require('bcrypt');
 const userRepository = require('../repositories/user.repository');
 const { connect } = require('../db/database');
+const { validateNewPassword, hashPassword } = require('../utils/password');
 
 class UserController {
     async getAllUsers(req, res) {
@@ -35,8 +35,9 @@ class UserController {
             if (!password || typeof password !== 'string' || !password.trim()) {
                 return res.status(400).json({ error: 'Email, password, and role are required' });
             }
-            if (password.length < 6) {
-                return res.status(400).json({ error: 'Password must be at least 6 characters' });
+            const pwCheck = validateNewPassword(password);
+            if (!pwCheck.valid) {
+                return res.status(400).json({ error: pwCheck.error });
             }
 
             const rawRole = (role_id !== undefined && role_id !== null && role_id !== '') 
@@ -69,7 +70,7 @@ class UserController {
                 return res.status(409).json({ error: 'A user with this email already exists' });
             }
 
-            const password_hash = await bcrypt.hash(password, 10);
+            const password_hash = await hashPassword(password);
             
             let userId;
             const tx = db.transaction(async () => {
@@ -93,14 +94,24 @@ class UserController {
                 `).run(userId, req.user.organization_id, firstNameToSave, lastNameToSave);
                 const employeeId = empRes.lastInsertRowid;
 
-                // Support optional zone_id / zone_ids, or assign default primary zone if available
+                // Support optional zone_id / zone_ids (validated against caller org), or assign default primary zone
                 const targetZoneId = req.body.zone_id || (Array.isArray(req.body.zone_ids) ? req.body.zone_ids[0] : null);
                 if (targetZoneId) {
+                    const orgZone = await db.prepare(`
+                        SELECT z.id FROM zones z
+                        JOIN locations l ON z.location_id = l.id
+                        WHERE z.id = ? AND l.organization_id = ?
+                    `).get(Number(targetZoneId), req.user.organization_id);
+                    if (!orgZone) {
+                        const zErr = new Error('Target zone not found in this organization');
+                        zErr.status = 404;
+                        throw zErr;
+                    }
                     await db.prepare(`
                         INSERT INTO employee_zones (employee_id, zone_id)
                         VALUES (?, ?)
                         ON CONFLICT DO NOTHING
-                    `).run(employeeId, Number(targetZoneId));
+                    `).run(employeeId, orgZone.id);
                 } else {
                     const defZone = await db.prepare(`
                         SELECT z.id FROM zones z
@@ -163,6 +174,18 @@ class UserController {
                 return res.status(400).json({ error: 'Cannot demote your own administrator account' });
             }
 
+            const targetUser = await userRepository.findById(Number(userId));
+            if (!targetUser || Number(targetUser.organization_id) !== Number(req.user.organization_id)) {
+                return res.status(404).json({ error: 'User not found in this organization' });
+            }
+
+            if (targetUser.role_name === 'ADMIN' && roleRecord.name !== 'ADMIN' && (targetUser.is_active === true || targetUser.is_active === 1)) {
+                const adminCount = await userRepository.countActiveAdmins(req.user.organization_id);
+                if (adminCount <= 1) {
+                    return res.status(400).json({ error: 'Cannot demote the last active organization administrator' });
+                }
+            }
+
             const success = await userRepository.updateRole(userId, req.user.organization_id, roleRecord.id);
             if (!success) {
                 return res.status(404).json({ error: 'User not found in this organization' });
@@ -173,7 +196,53 @@ class UserController {
 
             res.json({ message: 'User role updated successfully', role_id: roleRecord.id, role_name: roleRecord.name });
         } catch (error) {
-            res.status(500).json({ error: error.message });
+            res.status(500).json({ error: 'Failed to update user role' });
+        }
+    }
+
+    async updateUserStatus(req, res) {
+        try {
+            const userId = Number(req.params.id);
+            const { is_active } = req.body || {};
+
+            if (typeof is_active !== 'boolean') {
+                return res.status(400).json({ error: 'is_active boolean is required' });
+            }
+
+            if (userId === Number(req.user.id) && !is_active) {
+                return res.status(400).json({ error: 'Cannot deactivate your own administrator account' });
+            }
+
+            const targetUser = await userRepository.findById(userId);
+            if (!targetUser || Number(targetUser.organization_id) !== Number(req.user.organization_id)) {
+                return res.status(404).json({ error: 'User not found in this organization' });
+            }
+
+            if (!is_active && targetUser.role_name === 'ADMIN' && (targetUser.is_active === true || targetUser.is_active === 1)) {
+                const adminCount = await userRepository.countActiveAdmins(req.user.organization_id);
+                if (adminCount <= 1) {
+                    return res.status(400).json({ error: 'Cannot deactivate the last active organization administrator' });
+                }
+            }
+
+            const success = await userRepository.updateStatus(userId, req.user.organization_id, is_active);
+            if (!success) {
+                return res.status(404).json({ error: 'User not found in this organization' });
+            }
+
+            const activityService = require('../services/activity.service');
+            await activityService.logActivity(
+                req.user,
+                is_active ? 'ACTIVATED_USER' : 'DEACTIVATED_USER',
+                null,
+                null,
+                null,
+                `User ID ${userId} ${is_active ? 'activated' : 'deactivated'}`
+            );
+
+            res.json({ message: `User ${is_active ? 'activated' : 'deactivated'} successfully`, is_active });
+        } catch (error) {
+            res.status(500).json({ error: 'Failed to update user status' });
         }
     }
 

@@ -1,16 +1,48 @@
 const jwt = require('jsonwebtoken');
-const JWT_SECRET = process.env.COOKIE_SECRET || 'fallback_secret';
+const { getJwtSecret } = require('../config/auth.config');
+const userRepository = require('../repositories/user.repository');
 
-function authenticate(req, res, next) {
-    const token = req.cookies.token;
-    
+async function authenticate(req, res, next) {
+    const token = req.cookies && req.cookies.token;
+
     if (!token) {
         return res.status(401).json({ error: 'Unauthorized: No token provided' });
     }
-    
+
     try {
-        const decoded = jwt.verify(token, JWT_SECRET);
-        req.user = decoded; // Contains id, organization_id, role_name
+        const decoded = jwt.verify(token, getJwtSecret());
+        if (!decoded || !decoded.id) {
+            return res.status(401).json({ error: 'Unauthorized: Invalid session' });
+        }
+
+        const dbUser = await userRepository.findById(decoded.id);
+        if (!dbUser) {
+            return res.status(401).json({ error: 'Unauthorized: Account not found' });
+        }
+
+        const isActive = dbUser.is_active === true || dbUser.is_active === 1;
+        if (!isActive) {
+            return res.status(401).json({ error: 'Unauthorized: Account deactivated' });
+        }
+
+        const currentVersion = Number(dbUser.token_version || 1);
+        const tokenVersion = Number(decoded.token_version || 0);
+        if (tokenVersion !== currentVersion) {
+            return res.status(401).json({ error: 'Unauthorized: Session invalidated' });
+        }
+
+        req.user = {
+            id: dbUser.id,
+            email: dbUser.email,
+            organization_id: dbUser.organization_id,
+            role_id: dbUser.role_id,
+            role_name: dbUser.role_name,
+            employee_id: dbUser.employee_id,
+            first_name: dbUser.first_name || '',
+            last_name: dbUser.last_name || '',
+            is_active: true,
+            token_version: currentVersion
+        };
         next();
     } catch (err) {
         return res.status(401).json({ error: 'Unauthorized: Invalid session' });

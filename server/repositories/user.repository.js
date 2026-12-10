@@ -5,11 +5,12 @@ class UserRepository {
         const db = connect();
         const stmt = db.prepare(`
             SELECT u.id, u.organization_id, u.email, u.password_hash, u.role_id, r.name as role_name,
+                   u.is_active, u.token_version,
                    e.id as employee_id, e.first_name, e.last_name
             FROM users u
             JOIN roles r ON u.role_id = r.id
             LEFT JOIN employees e ON u.id = e.user_id
-            WHERE u.email = ?
+            WHERE LOWER(u.email) = LOWER(?)
         `);
         return await stmt.get(email);
     }
@@ -18,6 +19,7 @@ class UserRepository {
         const db = connect();
         const stmt = db.prepare(`
             SELECT u.id, u.organization_id, u.email, u.role_id, r.name as role_name,
+                   u.is_active, u.token_version,
                    e.id as employee_id, e.first_name, e.last_name
             FROM users u
             JOIN roles r ON u.role_id = r.id
@@ -31,6 +33,7 @@ class UserRepository {
         const db = connect();
         let query = `
             SELECT u.id, u.organization_id, u.email, u.role_id, r.name as role_name,
+                   u.is_active, u.token_version,
                    e.id as employee_id, e.first_name, e.last_name, e.status as employee_status,
                    u.created_at
             FROM users u
@@ -69,9 +72,33 @@ class UserRepository {
     async updateRole(userId, orgId, roleId) {
         const db = connect();
         const result = await db.prepare(`
-            UPDATE users SET role_id = ? WHERE id = ? AND organization_id = ?
+            UPDATE users
+            SET role_id = ?, token_version = COALESCE(token_version, 1) + 1, updated_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND organization_id = ?
         `).run(roleId, userId, orgId);
         return result.changes > 0;
+    }
+
+    async updateStatus(userId, orgId, isActive) {
+        const db = connect();
+        const activeLiteral = isActive ? 'TRUE' : 'FALSE';
+        const result = await db.prepare(`
+            UPDATE users
+            SET is_active = ${activeLiteral}, token_version = COALESCE(token_version, 1) + 1, updated_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND organization_id = ?
+        `).run(userId, orgId);
+        return result.changes > 0;
+    }
+
+    async countActiveAdmins(orgId) {
+        const db = connect();
+        const row = await db.prepare(`
+            SELECT COUNT(*) as count
+            FROM users u
+            JOIN roles r ON u.role_id = r.id
+            WHERE u.organization_id = ? AND r.name = 'ADMIN' AND u.is_active = TRUE
+        `).get(orgId);
+        return row?.count || 0;
     }
 
     async findAllRoles() {
@@ -82,24 +109,27 @@ class UserRepository {
     async createOrganizationWithAdmin({ companyName, firstName, lastName, email, password_hash }) {
         const db = connect();
         const execute = async () => {
-            // 1. Insert organization
+            // 1. Verify ADMIN system role exists (never fall back to arbitrary ID)
+            const adminRole = await db.prepare("SELECT id FROM roles WHERE name = 'ADMIN'").get();
+            if (!adminRole || !adminRole.id) {
+                throw new Error('System roles are not initialized');
+            }
+            const roleId = adminRole.id;
+
+            // 2. Insert organization
             const orgResult = await db.prepare('INSERT INTO organizations (name) VALUES (?)').run(companyName);
             const organizationId = orgResult.lastInsertRowid;
 
-            // 2. Insert company settings
+            // 3. Insert company settings
             await db.prepare(`
                 INSERT INTO settings (organization_id, company_name)
                 VALUES (?, ?)
             `).run(organizationId, companyName);
 
-            // 3. Find ADMIN role
-            const adminRole = await db.prepare("SELECT id FROM roles WHERE name = 'ADMIN'").get();
-            const roleId = adminRole ? adminRole.id : 1;
-
             // 4. Insert user
             const userResult = await db.prepare(`
-                INSERT INTO users (organization_id, email, password_hash, role_id)
-                VALUES (?, ?, ?, ?)
+                INSERT INTO users (organization_id, email, password_hash, role_id, is_active, token_version)
+                VALUES (?, ?, ?, ?, TRUE, 1)
             `).run(organizationId, email, password_hash, roleId);
             const userId = userResult.lastInsertRowid;
 

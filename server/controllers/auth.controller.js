@@ -1,11 +1,12 @@
 const authService = require('../services/auth.service');
 const userRepository = require('../repositories/user.repository');
+const { validateNewPassword } = require('../utils/password');
 
 class AuthController {
     async login(req, res) {
         try {
-            const { email, password } = req.body;
-            
+            const { email, password } = req.body || {};
+
             if (!email || !password) {
                 return res.status(400).json({ error: 'Email and password are required' });
             }
@@ -21,30 +22,34 @@ class AuthController {
 
             res.json({ message: 'Login successful', user });
         } catch (error) {
-            console.error('Login error:', error);
+            if (error.status === 403) {
+                return res.status(403).json({ error: error.message });
+            }
+            console.error('Login error:', error.message);
             res.status(401).json({ error: 'Invalid email or password' });
         }
     }
 
     async register(req, res) {
         try {
-            const { companyName, firstName, lastName, email, password } = req.body;
+            const { companyName, firstName, lastName, email, password } = req.body || {};
 
-            if (!companyName || !companyName.trim()) {
+            if (!companyName || typeof companyName !== 'string' || !companyName.trim()) {
                 return res.status(400).json({ error: 'Company name is required' });
             }
-            if (!firstName || !firstName.trim() || !lastName || !lastName.trim()) {
+            if (!firstName || typeof firstName !== 'string' || !firstName.trim() || !lastName || typeof lastName !== 'string' || !lastName.trim()) {
                 return res.status(400).json({ error: 'First name and last name are required' });
             }
-            if (!email || !email.trim()) {
+            if (!email || typeof email !== 'string' || !email.trim()) {
                 return res.status(400).json({ error: 'Work email is required' });
             }
             const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
             if (!emailRegex.test(email.trim())) {
                 return res.status(400).json({ error: 'Please provide a valid work email address' });
             }
-            if (!password || password.length < 6) {
-                return res.status(400).json({ error: 'Password must be at least 6 characters' });
+            const pwCheck = validateNewPassword(password);
+            if (!pwCheck.valid) {
+                return res.status(400).json({ error: pwCheck.error });
             }
 
             const { token, user } = await authService.register({
@@ -64,11 +69,11 @@ class AuthController {
 
             res.status(201).json({ message: 'Company registered successfully', user });
         } catch (error) {
-            console.error('Registration error:', error);
+            console.error('Registration error:', error.message);
             if (error.message.includes('already exists') || error.code === '23505' || error.message.includes('UNIQUE constraint failed')) {
                 return res.status(409).json({ error: 'An account with this email already exists' });
             }
-            res.status(400).json({ error: error.message || 'Registration failed' });
+            res.status(400).json({ error: 'Registration failed' });
         }
     }
 

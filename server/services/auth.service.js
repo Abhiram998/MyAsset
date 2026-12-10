@@ -1,35 +1,38 @@
-const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const userRepository = require('../repositories/user.repository');
-
-const JWT_SECRET = process.env.COOKIE_SECRET || 'fallback_secret';
-const EXPIRES_IN = '8h';
+const { getJwtSecret, JWT_EXPIRES_IN } = require('../config/auth.config');
+const { hashPassword, verifyPassword } = require('../utils/password');
 
 class AuthService {
     async login(email, password) {
-        const user = await userRepository.findByEmail(email);
-        
+        const cleanEmail = String(email || '').trim().toLowerCase();
+        const user = await userRepository.findByEmail(cleanEmail);
+
         if (!user) {
             throw new Error('Invalid email or password');
         }
 
-        const isValid = await bcrypt.compare(password, user.password_hash);
-        
+        const isValid = await verifyPassword(password, user.password_hash);
         if (!isValid) {
             throw new Error('Invalid email or password');
         }
 
+        const isActive = user.is_active === true || user.is_active === 1;
+        if (!isActive) {
+            const err = new Error('Account is deactivated. Contact your organization administrator.');
+            err.status = 403;
+            throw err;
+        }
+
+        const tokenVersion = Number(user.token_version || 1);
         const tokenPayload = {
             id: user.id,
             organization_id: user.organization_id,
-            role_name: user.role_name,
-            employee_id: user.employee_id,
-            first_name: user.first_name || '',
-            last_name: user.last_name || ''
+            token_version: tokenVersion
         };
 
-        const token = jwt.sign(tokenPayload, JWT_SECRET, { expiresIn: EXPIRES_IN });
-        
+        const token = jwt.sign(tokenPayload, getJwtSecret(), { expiresIn: JWT_EXPIRES_IN });
+
         return {
             token,
             user: {
@@ -40,49 +43,49 @@ class AuthService {
                 organization_id: user.organization_id,
                 employee_id: user.employee_id,
                 first_name: user.first_name || '',
-                last_name: user.last_name || ''
+                last_name: user.last_name || '',
+                is_active: true
             }
         };
     }
 
     async register({ companyName, firstName, lastName, email, password }) {
-        const existing = await userRepository.findByEmail(email);
+        const cleanEmail = String(email || '').trim().toLowerCase();
+        const existing = await userRepository.findByEmail(cleanEmail);
         if (existing) {
             throw new Error('An account with this email already exists');
         }
 
-        const password_hash = await bcrypt.hash(password, 10);
+        const password_hash = await hashPassword(password);
         const { organizationId, userId, employeeId } = await userRepository.createOrganizationWithAdmin({
             companyName,
             firstName,
             lastName,
-            email,
+            email: cleanEmail,
             password_hash
         });
 
         const tokenPayload = {
             id: userId,
             organization_id: organizationId,
-            role_name: 'ADMIN',
-            employee_id: employeeId,
-            first_name: firstName,
-            last_name: lastName
+            token_version: 1
         };
 
-        const token = jwt.sign(tokenPayload, JWT_SECRET, { expiresIn: EXPIRES_IN });
+        const token = jwt.sign(tokenPayload, getJwtSecret(), { expiresIn: JWT_EXPIRES_IN });
 
         return {
             token,
             user: {
                 id: userId,
-                email,
+                email: cleanEmail,
                 role: 'ADMIN',
                 role_name: 'ADMIN',
                 organization_id: organizationId,
                 employee_id: employeeId,
                 first_name: firstName,
                 last_name: lastName,
-                company_name: companyName
+                company_name: companyName,
+                is_active: true
             }
         };
     }

@@ -121,7 +121,7 @@ async function runTests() {
     badReg = await fetch(`${API_URL}/auth/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ companyName: 'New Corp', email: 'admin@test.com', password: 'password123', firstName: 'A', lastName: 'B' })
+        body: JSON.stringify({ companyName: 'New Corp', email: 'admin@test.com', password: 'Password123!', firstName: 'A', lastName: 'B' })
     });
     assert.strictEqual(badReg.status, 409, "Should reject duplicate email registration");
 
@@ -400,7 +400,7 @@ async function runTests() {
     let userRes1 = await fetch(`${API_URL}/users`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Cookie': adminCookie },
-        body: JSON.stringify({ email: dynEmail1, password: 'password123', role_id: 4, first_name: 'Bob', last_name: 'Builder' })
+        body: JSON.stringify({ email: dynEmail1, password: 'Password123!', role_id: 4, first_name: 'Bob', last_name: 'Builder' })
     });
     assert.strictEqual(userRes1.status, 201, "Admin should create user account with role_id");
     const userJson1 = await userRes1.json();
@@ -411,7 +411,7 @@ async function runTests() {
     let userRes2 = await fetch(`${API_URL}/users`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Cookie': adminCookie },
-        body: JSON.stringify({ email: dynEmail2, password: 'password123', role_name: 'FIELD WORKER' })
+        body: JSON.stringify({ email: dynEmail2, password: 'Password123!', role_name: 'FIELD WORKER' })
     });
     assert.strictEqual(userRes2.status, 201, "Admin should create user account with role_name");
     const userJson2 = await userRes2.json();
@@ -421,7 +421,7 @@ async function runTests() {
     let missEmailRes = await fetch(`${API_URL}/users`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Cookie': adminCookie },
-        body: JSON.stringify({ password: 'password123', role_name: 'FIELD WORKER' })
+        body: JSON.stringify({ password: 'Password123!', role_name: 'FIELD WORKER' })
     });
     assert.strictEqual(missEmailRes.status, 400, "Missing email should return 400");
 
@@ -435,14 +435,14 @@ async function runTests() {
     let shortPassRes = await fetch(`${API_URL}/users`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Cookie': adminCookie },
-        body: JSON.stringify({ email: 'shortpass@test.com', password: '123', role_name: 'FIELD WORKER' })
+        body: JSON.stringify({ email: 'shortpass@test.com', password: 'password123', role_name: 'FIELD WORKER' })
     });
-    assert.strictEqual(shortPassRes.status, 400, "Password < 6 chars should return 400");
+    assert.strictEqual(shortPassRes.status, 400, "Password < 12 chars should return 400");
 
     let missRoleRes = await fetch(`${API_URL}/users`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Cookie': adminCookie },
-        body: JSON.stringify({ email: 'norole@test.com', password: 'password123' })
+        body: JSON.stringify({ email: 'norole@test.com', password: 'Password123!' })
     });
     assert.strictEqual(missRoleRes.status, 400, "Missing role should return 400");
 
@@ -450,7 +450,7 @@ async function runTests() {
     let dupEmailRes = await fetch(`${API_URL}/users`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Cookie': adminCookie },
-        body: JSON.stringify({ email: dynEmail1, password: 'password123', role_name: 'FIELD WORKER' })
+        body: JSON.stringify({ email: dynEmail1, password: 'Password123!', role_name: 'FIELD WORKER' })
     });
     assert.strictEqual(dupEmailRes.status, 409, "Duplicate email should return 409");
 
@@ -458,7 +458,7 @@ async function runTests() {
     let invRoleRes = await fetch(`${API_URL}/users`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Cookie': adminCookie },
-        body: JSON.stringify({ email: 'invrole@test.com', password: 'password123', role_name: 'NON_EXISTENT_ROLE' })
+        body: JSON.stringify({ email: 'invrole@test.com', password: 'Password123!', role_name: 'NON_EXISTENT_ROLE' })
     });
     assert.strictEqual(invRoleRes.status, 400, "Invalid role name should return 400");
 
@@ -466,7 +466,7 @@ async function runTests() {
     let supUserRes = await fetch(`${API_URL}/users`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Cookie': supCookie },
-        body: JSON.stringify({ email: 'evil@test.com', password: 'password123', role_id: 1 })
+        body: JSON.stringify({ email: 'evil@test.com', password: 'Password123!', role_id: 1 })
     });
     assert.strictEqual(supUserRes.status, 403, "Supervisor cannot create users");
 
