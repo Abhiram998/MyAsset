@@ -17,6 +17,9 @@ pg.types.setTypeParser(20, val => parseInt(val, 10));
 let sqliteDb = null;
 let pgPool = null;
 const txStorage = new AsyncLocalStorage();
+const sqliteTxStorage = new AsyncLocalStorage();
+let sqliteTxTail = Promise.resolve();
+let sqliteSavepointSeq = 0;
 
 function getDatabaseMode() {
     const isProduction = process.env.NODE_ENV === 'production';
@@ -264,15 +267,34 @@ class DatabaseAdapter {
         const db = getSqliteDb();
         if (fn && fn.constructor && fn.constructor.name === 'AsyncFunction') {
             return async (...args) => {
-                db.exec('BEGIN');
-                try {
-                    const result = await fn(...args);
-                    db.exec('COMMIT');
-                    return result;
-                } catch (err) {
-                    db.exec('ROLLBACK');
-                    throw err;
+                const activeTx = sqliteTxStorage.getStore();
+                if (activeTx && activeTx.db === db) {
+                    const sp = `sp_nested_${++sqliteSavepointSeq}`;
+                    db.exec(`SAVEPOINT ${sp}`);
+                    try {
+                        const result = await fn(...args);
+                        db.exec(`RELEASE SAVEPOINT ${sp}`);
+                        return result;
+                    } catch (err) {
+                        try { db.exec(`ROLLBACK TO SAVEPOINT ${sp}`); } catch (_) {}
+                        try { db.exec(`RELEASE SAVEPOINT ${sp}`); } catch (_) {}
+                        throw err;
+                    }
                 }
+
+                const next = sqliteTxTail.then(async () => {
+                    db.exec('BEGIN IMMEDIATE');
+                    try {
+                        const result = await sqliteTxStorage.run({ db }, () => fn(...args));
+                        db.exec('COMMIT');
+                        return result;
+                    } catch (err) {
+                        try { db.exec('ROLLBACK'); } catch (_) {}
+                        throw err;
+                    }
+                });
+                sqliteTxTail = next.catch(() => {});
+                return next;
             };
         }
         return db.transaction(fn);
