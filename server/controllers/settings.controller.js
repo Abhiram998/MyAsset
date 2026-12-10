@@ -1,5 +1,6 @@
 const settingsRepository = require('../repositories/settings.repository');
 const activityService = require('../services/activity.service');
+const auditService = require('../services/audit.service');
 
 class SettingsController {
     async getSettings(req, res) {
@@ -25,6 +26,13 @@ class SettingsController {
             await settingsRepository.upsert(orgId, cleanName, notification_preferences);
 
             await activityService.logActivity(req.user, 'UPDATED_SETTINGS', null, null, null, `Updated company settings${cleanName ? ` to "${cleanName}"` : ''}`);
+            await auditService.record({
+                actor: req.user,
+                action: 'UPDATED_SETTINGS',
+                entityType: 'organization_settings',
+                entityId: orgId,
+                newState: { company_name: cleanName, notification_preferences }
+            });
 
             res.json({ message: 'Settings saved successfully' });
         } catch (error) {

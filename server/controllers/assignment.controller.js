@@ -1,4 +1,5 @@
 const assignmentService = require('../services/assignment.service');
+const auditService = require('../services/audit.service');
 
 class AssignmentController {
     async getAllAssignments(req, res) {
@@ -31,6 +32,14 @@ class AssignmentController {
                 notes
             }, req.user);
 
+            await auditService.record({
+                actor: req.user,
+                action: 'CHECKOUT_ASSET',
+                entityType: 'assignment',
+                entityId: id,
+                newState: { asset_id: Number(asset_id), employee_id: Number(employee_id), expected_return }
+            });
+
             res.status(201).json({ id, message: 'Asset successfully checked out' });
         } catch (error) {
             if (error.message.includes('cannot be checked out') || error.message.includes('not available')) {
@@ -47,6 +56,12 @@ class AssignmentController {
         try {
             const id = req.params.id;
             await assignmentService.returnAsset(Number(id), req.user);
+            await auditService.record({
+                actor: req.user,
+                action: 'RETURN_ASSET',
+                entityType: 'assignment',
+                entityId: Number(id)
+            });
             res.json({ message: 'Asset checked in successfully' });
         } catch (error) {
             if (error.status === 403 || error.message.includes('only return assets checked out to yourself') || error.message.includes('Maintenance Staff')) {

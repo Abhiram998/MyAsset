@@ -101,7 +101,15 @@ class AssetController {
 
             const id = await assetService.createAsset(assetData);
             const activityService = require('../services/activity.service');
+            const auditService = require('../services/audit.service');
             await activityService.logActivity(req.user, 'CREATED_ASSET', id, null, assetData.zone_id, `Registered asset ${assetData.name}`);
+            await auditService.record({
+                actor: req.user,
+                action: 'CREATED_ASSET',
+                entityType: 'asset',
+                entityId: id,
+                newState: { name: assetData.name, tag_id: assetData.tag_id, zone_id: assetData.zone_id }
+            });
             res.status(201).json({ id, tag_id: assetData.tag_id, message: 'Asset created successfully' });
         } catch (error) {
             if (error.message && (error.message.includes('UNIQUE') || error.code === '23505')) {
@@ -142,7 +150,15 @@ class AssetController {
                 return res.status(404).json({ error: 'Asset not found or update denied' });
             }
             const activityService = require('../services/activity.service');
+            const auditService = require('../services/audit.service');
             await activityService.logActivity(req.user, 'UPDATED_ASSET', id, null, sanitized.zone_id || null, `Updated asset ID ${id}`);
+            await auditService.record({
+                actor: req.user,
+                action: 'UPDATED_ASSET',
+                entityType: 'asset',
+                entityId: id,
+                newState: sanitized
+            });
             res.json({ message: 'Asset updated successfully' });
         } catch (error) {
             res.status(error.status || 500).json({ error: error.status ? error.message : 'Failed to update asset' });
@@ -157,7 +173,14 @@ class AssetController {
                 return res.status(404).json({ error: 'Asset not found' });
             }
             const activityService = require('../services/activity.service');
+            const auditService = require('../services/audit.service');
             await activityService.logActivity(req.user, 'ARCHIVED_ASSET', id, null, null, `Archived asset ID ${id}`);
+            await auditService.record({
+                actor: req.user,
+                action: 'ARCHIVED_ASSET',
+                entityType: 'asset',
+                entityId: id
+            });
             res.json({ message: 'Asset archived successfully' });
         } catch (error) {
             res.status(500).json({ error: error.message });

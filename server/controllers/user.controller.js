@@ -1,6 +1,7 @@
 const userRepository = require('../repositories/user.repository');
 const { connect } = require('../db/database');
 const { validateNewPassword, hashPassword } = require('../utils/password');
+const auditService = require('../services/audit.service');
 
 class UserController {
     async getAllUsers(req, res) {
@@ -133,6 +134,14 @@ class UserController {
             const activityService = require('../services/activity.service');
             await activityService.logActivity(req.user, 'CREATED_USER', null, null, null, `Created user ${cleanEmail} (${roleRecord.name})`);
 
+            await auditService.record({
+                actor: req.user,
+                action: 'CREATED_USER',
+                entityType: 'user',
+                entityId: userId,
+                newState: { email: cleanEmail, role_id: roleRecord.id, role_name: roleRecord.name }
+            });
+
             res.status(201).json({ 
                 id: userId, 
                 message: 'User created successfully',
@@ -193,6 +202,15 @@ class UserController {
 
             const activityService = require('../services/activity.service');
             await activityService.logActivity(req.user, 'UPDATED_USER_ROLE', null, null, null, `User ID ${userId} role changed to ${roleRecord.name}`);
+            await auditService.record({
+                actor: req.user,
+                action: 'UPDATED_USER_ROLE',
+                entityType: 'user',
+                entityId: userId,
+                previousState: { role_id: targetUser.role_id, role_name: targetUser.role_name },
+                newState: { role_id: roleRecord.id, role_name: roleRecord.name },
+                reason: req.body?.reason || null
+            });
 
             res.json({ message: 'User role updated successfully', role_id: roleRecord.id, role_name: roleRecord.name });
         } catch (error) {
@@ -239,6 +257,15 @@ class UserController {
                 null,
                 `User ID ${userId} ${is_active ? 'activated' : 'deactivated'}`
             );
+            await auditService.record({
+                actor: req.user,
+                action: is_active ? 'ACTIVATED_USER' : 'DEACTIVATED_USER',
+                entityType: 'user',
+                entityId: userId,
+                previousState: { is_active: Boolean(targetUser.is_active) },
+                newState: { is_active },
+                reason: req.body?.reason || null
+            });
 
             res.json({ message: `User ${is_active ? 'activated' : 'deactivated'} successfully`, is_active });
         } catch (error) {
