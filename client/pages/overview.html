@@ -256,7 +256,7 @@
     <header class="app-topbar">
       <button type="button" class="app-icon-btn app-menu-btn" id="appMenuBtn" aria-label="Open navigation"><svg viewBox="0 0 24 24" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg></button>
 
-      <div class="app-search" onclick="openSearchModal()">
+      <div class="app-search" id="appSearchTrigger">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
         <input type="text" placeholder="Search assets, employees, locations..." readonly style="cursor:pointer;" aria-label="Open search">
         <span class="pill-badge pill-neutral" style="font-size:10px;">⌘K</span>
@@ -268,7 +268,7 @@
           <span class="app-avatar" aria-hidden="true"></span>
           <span class="app-user-name"></span>
         </div>
-        <button class="pill-btn pill-btn-emerald app-cta" onclick="window.location.href='assets.html'" aria-label="Add Asset">
+        <button type="button" class="pill-btn pill-btn-emerald app-cta" id="topAddAssetBtn" aria-label="Add Asset">
           <span class="app-cta-icon" aria-hidden="true">+</span><span class="app-cta-label">Add Asset</span>
         </button>
       </div>
@@ -440,11 +440,11 @@
 </div>
 
 <!-- Command K search overlay -->
-<div class="search-modal-overlay" id="searchModal" onclick="if (event.target === this) closeSearchModal()">
+<div class="search-modal-overlay" id="searchModal">
   <div class="search-modal-box" role="dialog" aria-modal="true" aria-label="Global search">
     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
       <h3 style="font-size: 16px;">Global Asset &amp; Access Search</h3>
-      <button onclick="closeSearchModal()" aria-label="Close search" style="border:none; background:none; font-size:18px; cursor:pointer;">✕</button>
+      <button type="button" id="closeSearchBtn" aria-label="Close search" style="border:none; background:none; font-size:18px; cursor:pointer;">✕</button>
     </div>
 
     <div class="neu-inset" style="padding: 10px 16px; margin-bottom: 14px;">
@@ -460,276 +460,8 @@
   </div>
 </div>
 
-<script>
-  (function () {
-    'use strict';
-
-    /* ───────── helpers ───────── */
-    const $ = (id) => document.getElementById(id);
-    const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) =>
-      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    const plural = (n, one, many) => (n === 1 ? one : many);
-
-    // asset.status values as defined in the database schema
-    const STATUS = {
-      AVAILABLE:      { label: 'Available',   pill: 'pill-ok',      color: 'var(--emerald-deep)' },
-      ASSIGNED:       { label: 'Checked Out', pill: 'pill-neutral', color: 'var(--orange-start)' },
-      IN_MAINTENANCE: { label: 'Maintenance', pill: 'pill-attn',    color: 'var(--brand-accent)' },
-      MISSING:        { label: 'Missing',     pill: 'pill-alert',   color: 'var(--accent-danger)' }
-    };
-
-    function parseDate(s) {
-      if (!s) return null;
-      const d = new Date(String(s).replace(' ', 'T') + (/[zZ]|[+-]\d\d:?\d\d$/.test(s) ? '' : 'Z'));
-      return isNaN(d) ? null : d;
-    }
-
-    function timeAgo(d) {
-      if (!d) return '';
-      const s = Math.max(0, Math.round((Date.now() - d.getTime()) / 1000));
-      if (s < 60) return 'just now';
-      const m = Math.round(s / 60);
-      if (m < 60) return m + ' min ago';
-      const h = Math.round(m / 60);
-      if (h < 24) return h + ' ' + plural(h, 'hour', 'hours') + ' ago';
-      const days = Math.round(h / 24);
-      return days + ' ' + plural(days, 'day', 'days') + ' ago';
-    }
-
-    /* ───────── greeting ───────── */
-    function renderGreeting() {
-      const h = new Date().getHours();
-      const part = h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening';
-      const role = (window.currentUser && (window.currentUser.role_name || window.currentUser.role)) || '';
-      const name = /^[A-Za-z]+$/.test(role) ? role.charAt(0).toUpperCase() + role.slice(1).toLowerCase() : '';
-      $('greeting').textContent = 'Good ' + part + (name ? ', ' + name : '');
-    }
-
-    /* ───────── rendering ───────── */
-    function setKpi(id, value, sub, alertWhenPositive) {
-      const el = $(id);
-      el.textContent = value;
-      el.classList.toggle('is-alert', !!alertWhenPositive && value > 0);
-      if (sub != null) $(id + 'Sub').textContent = sub;
-    }
-
-    function render(assets) {
-      const total = assets.length;
-      const by = { AVAILABLE: [], ASSIGNED: [], IN_MAINTENANCE: [], MISSING: [], OTHER: [] };
-      assets.forEach((a) => (by[a.status] ? by[a.status] : by.OTHER).push(a));
-      const pct = (n) => (total ? Math.round((n / total) * 100) : 0);
-      const of = (n) => (total ? pct(n) + '% of total fleet' : 'No assets yet');
-
-      /* KPIs */
-      setKpi('kpiTotal', total, total ? plural(total, 'registered asset', 'registered assets') : 'No assets registered yet');
-      setKpi('kpiAvailable', by.AVAILABLE.length, of(by.AVAILABLE.length));
-      setKpi('kpiAssigned', by.ASSIGNED.length, of(by.ASSIGNED.length));
-      setKpi('kpiMaintenance', by.IN_MAINTENANCE.length, of(by.IN_MAINTENANCE.length));
-      setKpi('kpiMissing', by.MISSING.length, by.MISSING.length ? 'Needs investigation' : (total ? 'None reported' : 'No assets yet'), true);
-
-      /* Active checkouts card */
-      const out = by.ASSIGNED.length;
-      $('checkoutHeadline').textContent = out + ' Equipment ' + plural(out, 'Item', 'Items');
-      $('checkoutText').textContent = out
-        ? 'Currently checked out to personnel.'
-        : 'No equipment is checked out right now.';
-
-      /* Registry card */
-      const types = new Set(assets.map((a) => a.type_name).filter(Boolean));
-      const zones = new Set(assets.map((a) => a.zone_name).filter(Boolean));
-      const newest = assets.slice().sort(byNewest)[0];
-      $('registryCount').textContent = total ? total + ' total' : '';
-      if (total) {
-        $('registryHeadline').textContent = types.size + ' ' + plural(types.size, 'category', 'categories') +
-          (zones.size ? ' · ' + zones.size + ' ' + plural(zones.size, 'zone', 'zones') : '');
-        $('registryText').textContent = 'Every registered asset, grouped by type and location.';
-        const when = timeAgo(parseDate(newest.created_at));
-        $('registryLatest').textContent = newest.name + (newest.tag_id ? ' (' + newest.tag_id + ')' : '') + (when ? ' · ' + when : '');
-      } else {
-        $('registryHeadline').textContent = 'No assets yet';
-        $('registryText').textContent = 'Register your first asset to start tracking equipment.';
-        $('registryLatest').textContent = '—';
-      }
-
-      /* Status donut + legend */
-      const segments = ['AVAILABLE', 'ASSIGNED', 'IN_MAINTENANCE', 'MISSING'].map((k) => ({
-        label: STATUS[k].label, color: STATUS[k].color, n: by[k].length
-      }));
-      if (by.OTHER.length) segments.push({ label: 'Other', color: 'var(--text-tertiary)', n: by.OTHER.length });
-      let acc = 0;
-      const stops = [];
-      segments.forEach((s) => {
-        if (!s.n) return;
-        const start = (acc / total) * 100;
-        acc += s.n;
-        stops.push(s.color + ' ' + start + '% ' + (acc / total) * 100 + '%');
-      });
-      $('statusDonut').style.background = total ? 'conic-gradient(' + stops.join(', ') + ')' : 'var(--status-neutral-bg)';
-      $('donutTotal').textContent = total;
-      $('statusLegend').innerHTML = segments.map((s) =>
-        '<div class="legend-row"><span class="legend-label"><span class="dot" style="background:' + s.color + '"></span>' +
-        esc(s.label) + '</span><span><strong>' + s.n + '</strong> (' + pct(s.n) + '%)</span></div>').join('');
-
-      /* Needs attention: missing first, then in maintenance */
-      const attn = by.MISSING.concat(by.IN_MAINTENANCE);
-      const cnt = $('attnCount');
-      cnt.textContent = attn.length ? attn.length + ' ' + plural(attn.length, 'Item', 'Items') : 'All clear';
-      cnt.className = 'pill-badge ' + (attn.length ? 'pill-alert' : 'pill-ok');
-      $('attnList').innerHTML = attn.length
-        ? attn.slice(0, 5).map((a) => {
-            const missing = a.status === 'MISSING';
-            return '<div class="attn-item' + (missing ? ' is-alert' : '') + '"><div><strong>' + esc(a.name) + '</strong>' +
-              '<div class="attn-sub">' + (missing ? 'Missing' : 'In maintenance') + ' · ' + esc(a.zone_name || 'No zone assigned') + '</div></div>' +
-              '<a class="pill-btn ' + (missing ? 'pill-btn-emerald' : 'pill-btn-light') + ' btn-sm"' +
-              (missing ? ' style="background: var(--status-alert-text);"' : '') +
-              ' href="' + (missing ? 'alerts.html' : 'maintenance.html') + '">' + (missing ? 'Review' : 'Open') + '</a></div>';
-          }).join('') + (attn.length > 5 ? '<div class="attn-more">+ ' + (attn.length - 5) + ' more</div>' : '')
-        : '<div class="empty-state"><strong>Nothing needs attention</strong>No missing assets or equipment in maintenance.</div>';
-
-      /* Utilization: share of each category currently checked out */
-      const cats = {};
-      assets.forEach((a) => {
-        const k = a.type_name || 'Uncategorised';
-        (cats[k] = cats[k] || { total: 0, out: 0 }).total++;
-        if (a.status === 'ASSIGNED') cats[k].out++;
-      });
-      const rows = Object.keys(cats).map((k) => ({ name: k, total: cats[k].total, out: cats[k].out }))
-        .sort((a, b) => b.total - a.total).slice(0, 6);
-      $('utilOverall').textContent = total ? pct(out) + '% checked out' : '—';
-      $('utilList').innerHTML = rows.length
-        ? rows.map((r) => '<div><div class="util-row-head"><span class="name">' + esc(r.name) + '</span><span class="meta">' +
-            r.out + ' of ' + r.total + ' checked out</span></div><div class="util-track"><div class="util-fill" style="width:' +
-            Math.round((r.out / r.total) * 100) + '%"></div></div></div>').join('')
-        : '<div class="empty-state"><strong>No utilization data yet</strong>Utilization appears once assets are registered.</div>';
-
-      /* Recent assets */
-      const recent = assets.slice().sort(byNewest).slice(0, 6);
-      $('recentBody').innerHTML = recent.length
-        ? recent.map((a) => {
-            const st = STATUS[a.status] || { label: a.status || 'Unknown', pill: 'pill-neutral' };
-            return '<tr><td><strong>' + esc(a.name) + '</strong></td><td class="mono nowrap">' + esc(a.tag_id || '—') +
-              '</td><td class="col-hide-sm">' + esc(a.type_name || '—') + '</td><td class="col-hide-sm">' + esc(a.zone_name || '—') +
-              '</td><td class="nowrap"><span class="pill-badge ' + st.pill + '">' + esc(st.label) + '</span></td></tr>';
-          }).join('')
-        : '<tr><td colspan="5"><div class="empty-state"><strong>No assets registered yet</strong>Use <a href="assets.html">Add Asset</a> to register your first piece of equipment.</div></td></tr>';
-    }
-
-    function byNewest(a, b) {
-      const da = parseDate(a.created_at), db = parseDate(b.created_at);
-      return ((db ? db.getTime() : 0) - (da ? da.getTime() : 0)) || (b.id - a.id);
-    }
-
-    function renderError() {
-      ['kpiTotal', 'kpiAvailable', 'kpiAssigned', 'kpiMaintenance', 'kpiMissing'].forEach((id) => setKpi(id, '—', ' '));
-      const msg = '<div class="empty-state"><strong>Couldn\'t load asset data</strong>Check your connection and use Refresh to try again.</div>';
-      $('checkoutHeadline').textContent = 'Checkouts unavailable';
-      $('checkoutText').textContent = 'Asset data could not be loaded.';
-      $('registryHeadline').textContent = 'Registry unavailable';
-      $('registryText').textContent = 'Asset data could not be loaded.';
-      $('registryCount').textContent = '';
-      $('registryLatest').textContent = '—';
-      $('donutTotal').textContent = '—';
-      $('statusDonut').style.background = 'var(--status-neutral-bg)';
-      $('statusLegend').innerHTML = '';
-      $('attnCount').textContent = '—';
-      $('attnCount').className = 'pill-badge pill-neutral';
-      $('attnList').innerHTML = msg;
-      $('utilOverall').textContent = '—';
-      $('utilList').innerHTML = msg;
-      $('recentBody').innerHTML = '<tr><td colspan="5">' + msg + '</td></tr>';
-    }
-
-    /* ───────── data ───────── */
-    let loading = false;
-    async function load() {
-      if (loading) return;
-      loading = true;
-      const btn = $('refreshBtn');
-      btn.disabled = true;
-      try {
-        const [assetRes, actRes] = await Promise.all([
-          fetch('/api/v1/assets', { credentials: 'same-origin' }),
-          fetch('/api/v1/activity', { credentials: 'same-origin' })
-        ]);
-
-        if (assetRes.status === 401) { window.location.href = '/pages/login.html'; return; }
-        if (!assetRes.ok) throw new Error('HTTP ' + assetRes.status);
-        const assets = await assetRes.json();
-        if (!Array.isArray(assets)) throw new Error('Unexpected response');
-        render(assets);
-
-        if (actRes.ok) {
-          const actJson = await actRes.json();
-          const activities = Array.isArray(actJson) ? actJson : (actJson.data || []);
-          renderRecentActivity(activities.slice(0, 5));
-        }
-
-        $('updatedAt').textContent = 'Updated ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-      } catch (err) {
-        console.error('Overview: failed to load assets', err);
-        renderError();
-        $('updatedAt').textContent = '';
-      } finally {
-        loading = false;
-        btn.disabled = false;
-      }
-    }
-
-    function renderRecentActivity(acts) {
-      const container = $('recentActivityList');
-      if (!acts || acts.length === 0) {
-        container.innerHTML = '<div class="empty-state"><strong>No recorded activity yet</strong>Actions and checkouts will appear here.</div>';
-        return;
-      }
-
-      container.innerHTML = acts.map(a => `
-        <div style="display: flex; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--status-neutral-bg); font-size: 12.5px;">
-          <div style="width: 28px; height: 28px; border-radius: 50%; background: #E0E7FF; color: #3730A3; font-weight: 700; font-size: 10px; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
-            ${(a.employee_name || a.user_email || 'SYS').substring(0,2).toUpperCase()}
-          </div>
-          <div style="flex: 1; min-width: 0;">
-            <div style="font-weight: 600; color: var(--text-primary); text-overflow: ellipsis; overflow: hidden; white-space: nowrap;">
-              ${esc(a.details || a.action)}
-            </div>
-            <div style="font-size: 11px; color: var(--text-secondary);">
-              ${esc(a.employee_name || 'System')} · ${timeAgo(parseDate(a.created_at)) || 'Recent'}
-            </div>
-          </div>
-        </div>
-      `).join('');
-    }
-
-    $('refreshBtn').addEventListener('click', load);
-    window.addEventListener('shell-ready', renderGreeting);
-    renderGreeting();
-    load();
-
-    /* ───────── search overlay (Cmd/Ctrl + K) ───────── */
-    window.openSearchModal = function () {
-      $('searchModal').classList.add('open');
-      $('modalSearchInput').focus();
-    };
-    window.closeSearchModal = function () {
-      $('searchModal').classList.remove('open');
-    };
-    document.addEventListener('keydown', function (e) {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        window.openSearchModal();
-      }
-      if (e.key === 'Escape') window.closeSearchModal();
-    });
-
-    $('modalSearchInput')?.addEventListener('keydown', function(e) {
-      if (e.key === 'Enter') {
-        const val = this.value.trim();
-        if (val) {
-          window.location.href = `assets.html?search=${encodeURIComponent(val)}`;
-        }
-      }
-    });
-  })();
-</script>
+<script src="../js/core.js"></script>
+<script src="../js/pages/overview.js"></script>
 <script src="../js/shell.js"></script>
 </body>
 </html>

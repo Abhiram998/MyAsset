@@ -80,7 +80,7 @@
 
       <div class="app-search">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-        <input type="text" id="searchInput" placeholder="Search assignments by asset, personnel, site..." onkeyup="filterAssignments()">
+        <input type="text" id="searchInput" placeholder="Search assignments by asset, personnel, site...">
       </div>
 
       <div class="app-topbar-actions">
@@ -89,7 +89,7 @@
           <span class="app-avatar" aria-hidden="true"></span>
           <span class="app-user-name"></span>
         </div>
-        <button class="pill-btn pill-btn-emerald app-cta" id="appCheckoutBtn" onclick="openCheckoutModal()" aria-label="Assign Equipment">
+        <button type="button" class="pill-btn pill-btn-emerald app-cta" id="appCheckoutBtn" aria-label="Assign Equipment">
           <span class="app-cta-icon" aria-hidden="true">+</span><span class="app-cta-label">Check Out Asset</span>
         </button>
       </div>
@@ -102,7 +102,7 @@
           <p style="font-size: 13.5px; color: var(--text-secondary); margin-top: 2px;">Track active equipment checkouts, expected returns, and personnel accountability.</p>
         </div>
 
-        <button class="pill-btn pill-btn-emerald" id="pageCheckoutBtn" onclick="openCheckoutModal()">
+        <button type="button" class="pill-btn pill-btn-emerald" id="pageCheckoutBtn">
           <span>+ Check Out Asset</span>
         </button>
       </div>
@@ -137,9 +137,9 @@
       <!-- FILTER BAR -->
       <div class="filters-row">
         <span style="font-size: 12px; font-weight: 700; color: var(--text-tertiary); text-transform: uppercase;">Filter:</span>
-        <div class="filter-chip active" id="filterAll" onclick="setFilter('all', this)">All Assignments (<span id="countAll">0</span>)</div>
-        <div class="filter-chip" id="filterActive" onclick="setFilter('active', this)">Active Only (<span id="countActive">0</span>)</div>
-        <div class="filter-chip" id="filterReturned" onclick="setFilter('returned', this)">Returned (<span id="countReturned">0</span>)</div>
+        <div class="filter-chip active" id="filterAll" data-filter="all">All Assignments (<span id="countAll">0</span>)</div>
+        <div class="filter-chip" id="filterActive" data-filter="active">Active Only (<span id="countActive">0</span>)</div>
+        <div class="filter-chip" id="filterReturned" data-filter="returned">Returned (<span id="countReturned">0</span>)</div>
       </div>
 
       <!-- ASSIGNMENTS TABLE CARD -->
@@ -171,9 +171,9 @@
   <div class="modal-card">
     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
       <h3 style="font-size: 18px; font-weight: 800;">Check Out Equipment</h3>
-      <button onclick="closeCheckoutModal()" style="border:none; background:none; font-size:20px; cursor:pointer;">✕</button>
+      <button type="button" data-close-checkout style="border:none; background:none; font-size:20px; cursor:pointer;">✕</button>
     </div>
-    <form onsubmit="handleCheckoutSubmit(event)">
+    <form id="checkoutForm">
       <div class="modal-field">
         <label>Available Asset *</label>
         <select class="filter-select" id="assetSelect" required style="width: 100%;">
@@ -200,237 +200,14 @@
       </div>
       <div style="display: flex; gap: 10px; margin-top: 20px;">
         <button type="submit" class="pill-btn pill-btn-emerald" style="flex: 1; justify-content: center;">Confirm Checkout</button>
-        <button type="button" class="pill-btn pill-btn-light" onclick="closeCheckoutModal()">Cancel</button>
+        <button type="button" class="pill-btn pill-btn-light" data-close-checkout>Cancel</button>
       </div>
     </form>
   </div>
 </div>
 
-<script>
-  let allAssignments = [];
-  let currentFilter = 'all';
-
-  function checkRolePermissions() {
-    const canCheckout = window.currentUser && (
-      window.currentUser.role_name === 'ADMIN' || 
-      window.currentUser.role_name === 'OPERATIONS MANAGER' || 
-      window.currentUser.role_name === 'SITE / CREW SUPERVISOR'
-    );
-    const appBtn = document.getElementById('appCheckoutBtn');
-    const pageBtn = document.getElementById('pageCheckoutBtn');
-    if (appBtn) appBtn.style.display = canCheckout ? '' : 'none';
-    if (pageBtn) pageBtn.style.display = canCheckout ? '' : 'none';
-  }
-
-  async function loadData() {
-    checkRolePermissions();
-    await Promise.all([loadStats(), loadAssignments()]);
-  }
-
-  async function loadStats() {
-    try {
-      const res = await fetch('/api/v1/assignments/stats');
-      if (res.ok) {
-        const stats = await res.json();
-        document.getElementById('kpiCheckedOut').textContent = stats.checked_out || 0;
-        document.getElementById('kpiOverdue').textContent = stats.overdue || 0;
-        document.getElementById('kpiDueToday').textContent = stats.due_today || 0;
-        document.getElementById('kpiReturnedToday').textContent = stats.returned_today || 0;
-      }
-    } catch (e) {
-      console.error('Failed to load stats:', e);
-    }
-  }
-
-  async function loadAssignments() {
-    try {
-      const res = await fetch('/api/v1/assignments');
-      if (!res.ok) throw new Error("Failed to load");
-      const data = await res.json();
-      allAssignments = Array.isArray(data) ? data : [];
-      
-      const activeCount = allAssignments.filter(a => !a.returned_at).length;
-      const returnedCount = allAssignments.filter(a => a.returned_at).length;
-      document.getElementById('countAll').textContent = allAssignments.length;
-      document.getElementById('countActive').textContent = activeCount;
-      document.getElementById('countReturned').textContent = returnedCount;
-
-      renderAssignments();
-    } catch(e) {
-      console.error(e);
-      document.getElementById('assignmentsTableBody').innerHTML = '<tr><td colspan="7" style="text-align: center; padding: 20px; color: var(--rose-crimson);">Error connecting to database.</td></tr>';
-    }
-  }
-
-  function setFilter(filter, el) {
-    currentFilter = filter;
-    document.querySelectorAll('.filter-chip').forEach(c => c.classList.remove('active'));
-    el.classList.add('active');
-    renderAssignments();
-  }
-
-  function filterAssignments() {
-    renderAssignments();
-  }
-
-  function renderAssignments() {
-    const q = (document.getElementById('searchInput')?.value || '').toLowerCase();
-    const tbody = document.getElementById('assignmentsTableBody');
-
-    const filtered = allAssignments.filter(a => {
-      const matchesFilter = 
-        (currentFilter === 'all') ||
-        (currentFilter === 'active' && !a.returned_at) ||
-        (currentFilter === 'returned' && a.returned_at);
-
-      const text = `${a.asset_name || ''} ${a.tag_id || ''} ${a.employee_name || ''} ${a.zone_name || ''} ${a.notes || ''}`.toLowerCase();
-      const matchesSearch = !q || text.includes(q);
-
-      return matchesFilter && matchesSearch;
-    });
-
-    if (filtered.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; padding: 30px; color: var(--text-tertiary);">No assignment records found.</td></tr>';
-      return;
-    }
-
-    tbody.innerHTML = filtered.map(a => {
-      const isActive = !a.returned_at;
-      const isOverdue = isActive && a.expected_return && new Date(a.expected_return) < new Date();
-      let statusBadge = '<span class="pill-badge pill-ok">Active</span>';
-      if (!isActive) {
-        statusBadge = '<span class="pill-badge pill-neutral">Returned</span>';
-      } else if (isOverdue) {
-        statusBadge = '<span class="pill-badge pill-alert">Overdue</span>';
-      }
-
-      return `
-        <tr style="border-bottom: 1px solid var(--status-neutral-bg);">
-          <td style="padding: 14px 18px;">
-            <a href="asset-details.html?id=${a.asset_id}" style="color:var(--text-primary); text-decoration:none; font-weight:700;">${escapeHtml(a.asset_name)}</a>
-            <br><span class="mono" style="font-size:11.5px; color:var(--emerald-deep);">${escapeHtml(a.tag_id)}</span>
-          </td>
-          <td style="padding: 14px 18px; font-weight:600;">${escapeHtml(a.employee_name)}</td>
-          <td style="padding: 14px 18px;">${escapeHtml(a.zone_name || '—')}</td>
-          <td style="padding: 14px 18px;">${new Date(a.assigned_at).toLocaleString()}</td>
-          <td style="padding: 14px 18px;">${a.expected_return ? new Date(a.expected_return).toLocaleDateString() : '—'}</td>
-          <td style="padding: 14px 18px;">${statusBadge}</td>
-          <td style="padding: 14px 18px; text-align: center;">
-            ${isActive ? `<button class="pill-btn pill-btn-emerald" style="padding: 5px 12px; font-size: 11.5px;" onclick="returnAssignment(${a.id}, '${escapeHtml(a.asset_name)}')">Return</button>` : `<span style="font-size:11px; color:var(--text-tertiary);">${new Date(a.returned_at).toLocaleDateString()}</span>`}
-          </td>
-        </tr>
-      `;
-    }).join('');
-  }
-
-  async function openCheckoutModal() {
-    document.getElementById('checkoutModal').classList.add('open');
-    const assetSelect = document.getElementById('assetSelect');
-    const employeeSelect = document.getElementById('employeeSelect');
-
-    assetSelect.innerHTML = '<option value="">Loading available assets...</option>';
-    employeeSelect.innerHTML = '<option value="">Loading employees...</option>';
-
-    try {
-      const [assetsRes, empsRes] = await Promise.all([
-        fetch('/api/v1/assets?status=AVAILABLE'),
-        fetch('/api/v1/employees')
-      ]);
-
-      if (assetsRes.ok && empsRes.ok) {
-        const rawAssets = await assetsRes.json();
-        const rawEmps = await empsRes.json();
-        const assets = Array.isArray(rawAssets) ? rawAssets : [];
-        const emps = Array.isArray(rawEmps) ? rawEmps : [];
-
-        if (assets.length === 0) {
-          assetSelect.innerHTML = '<option value="">No assets currently available for checkout</option>';
-        } else {
-          assetSelect.innerHTML = '<option value="">Select Asset...</option>' + 
-            assets.map(a => `<option value="${a.id}">${escapeHtml(a.name)} (${escapeHtml(a.tag_id)})</option>`).join('');
-        }
-
-        if (emps.length === 0) {
-          employeeSelect.innerHTML = '<option value="">No personnel registered</option>';
-        } else {
-          employeeSelect.innerHTML = '<option value="">Select Personnel...</option>' + 
-            emps.map(e => `<option value="${e.id}">${escapeHtml(e.first_name)} ${escapeHtml(e.last_name)} (${escapeHtml(e.role_name || e.job_title || 'Staff')})</option>`).join('');
-        }
-      }
-    } catch (e) {
-      console.error(e);
-      window.showToast?.('Error loading selection data', 'error');
-    }
-  }
-
-  function closeCheckoutModal() {
-    document.getElementById('checkoutModal').classList.remove('open');
-  }
-
-  async function handleCheckoutSubmit(e) {
-    e.preventDefault();
-    const asset_id = Number(document.getElementById('assetSelect').value);
-    const employee_id = Number(document.getElementById('employeeSelect').value);
-    const expected_return = document.getElementById('expectedReturnDate').value || null;
-    const notes = document.getElementById('assignmentNotes').value.trim();
-
-    if (!asset_id || !employee_id) {
-      window.showToast?.('Please select both an asset and an employee', 'error');
-      return;
-    }
-
-    try {
-      const res = await fetch('/api/v1/assignments/checkout', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ asset_id, employee_id, expected_return, notes })
-      });
-
-      if (res.ok) {
-        window.showToast?.('Equipment successfully checked out', 'success');
-        closeCheckoutModal();
-        await loadData();
-      } else {
-        const err = await res.json();
-        window.showToast?.(err.error || 'Failed to checkout asset', 'error');
-      }
-    } catch (err) {
-      console.error(err);
-      window.showToast?.('Error checking out asset', 'error');
-    }
-  }
-
-  async function returnAssignment(assignmentId, assetName) {
-    if (!confirm(`Confirm check-in and return for "${assetName}"?`)) return;
-
-    try {
-      const res = await fetch(`/api/v1/assignments/${assignmentId}/return`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ notes: 'Returned via assignments list' })
-      });
-
-      if (res.ok) {
-        window.showToast?.(`"${assetName}" returned and inventory updated`, 'success');
-        await loadData();
-      } else {
-        const err = await res.json();
-        window.showToast?.(err.error || 'Return failed', 'error');
-      }
-    } catch (e) {
-      console.error(e);
-      window.showToast?.('Error returning assignment', 'error');
-    }
-  }
-
-  function escapeHtml(str) {
-    if (!str) return '';
-    return String(str).replace(/[&<>'"]/g, 
-      tag => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[tag] || tag));
-  }
-
-  window.addEventListener('shell-ready', loadData);
-</script>
+<script src="../js/core.js"></script>
+<script src="../js/pages/assignments.js"></script>
 <script src="../js/shell.js"></script>
 </body>
 </html>

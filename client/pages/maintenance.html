@@ -244,7 +244,7 @@
 
       <div class="app-search">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-        <input type="text" placeholder="Search maintenance logs..." readonly onclick="openScheduleDrawer()">
+        <input type="text" placeholder="Search maintenance logs..." readonly>
       <span class="pill-badge pill-neutral" style="font-size:10px;">⌘K</span>
       </div>
 
@@ -254,7 +254,7 @@
           <span class="app-avatar" aria-hidden="true"></span>
           <span class="app-user-name"></span>
         </div>
-      <button class="pill-btn pill-btn-emerald app-cta" onclick="openScheduleDrawer()" aria-label="Schedule Maintenance">
+      <button type="button" class="pill-btn pill-btn-emerald app-cta" data-open-schedule aria-label="Schedule Maintenance">
         <span class="app-cta-icon" aria-hidden="true">+</span><span class="app-cta-label">Schedule Maintenance</span>
       </button>
       </div>
@@ -269,7 +269,7 @@
           <p style="font-size: 13.5px; color: var(--text-secondary); margin-top: 2px;">Keep your assets healthy, reliable and ready for use.</p>
         </div>
 
-        <button class="pill-btn pill-btn-emerald" onclick="openScheduleDrawer()">
+        <button type="button" class="pill-btn pill-btn-emerald" data-open-schedule>
           <span>+ Schedule Maintenance</span>
         </button>
       </div>
@@ -327,28 +327,21 @@
             <p style="font-size: 12.5px; opacity: 0.9; margin-top: 4px; line-height: 1.4;" id="overdueCardDesc">Review overdue maintenance routines and assign service crew.</p>
           </div>
           <div style="margin-top: 18px;">
-            <button class="pill-btn pill-btn-light" style="width: 100%; justify-content: center; color: var(--orange-end);" onclick="filterByOverdue()">
+            <button type="button" class="pill-btn pill-btn-light" id="filterOverdueBtn" style="width: 100%; justify-content: center; color: var(--orange-end);">
               Resolve Overdue Tasks →
             </button>
           </div>
         </div>
 
-        <!-- Deep Emerald Diagnostic Node -->
+        <!-- Deep Emerald Workflow Card -->
         <div class="vibrant-emerald-card" style="display: flex; flex-direction: column; justify-content: space-between;">
           <div class="wave-layer"></div>
           <div style="position: relative; z-index: 2;">
             <div style="display: flex; justify-content: space-between; align-items: center;">
-              <span class="pill-badge" style="background: rgba(0, 230, 118, 0.2); color: #00E676; border: 1px solid rgba(0, 230, 118, 0.4);">LIVE SERVICE ENGINE</span>
+              <span class="pill-badge" style="background: rgba(0, 230, 118, 0.2); color: #00E676; border: 1px solid rgba(0, 230, 118, 0.4);">PREVENTATIVE WORKFLOWS</span>
             </div>
-            <h2 style="font-size: 20px; font-family: 'Outfit', sans-serif; margin-top: 14px; color: #FFF;">Preventative Workflows</h2>
-            <p style="font-size: 12.5px; opacity: 0.9; margin-top: 4px; line-height: 1.4; color: #E8F5E9;">Automated scheduling and service status lifecycle.</p>
-            
-            <div style="display: flex; align-items: center; justify-content: space-between; background: rgba(255,255,255,0.12); padding: 8px 12px; border-radius: var(--radius-pill); margin-top: 14px;">
-              <span style="font-size: 12.5px; font-weight: 600;" id="diagLabel">Service Node: ONLINE</span>
-              <div class="hardware-toggle-track" id="diagToggleTrack" onclick="toggleDiagnostics()">
-                <div class="hardware-toggle-knob"></div>
-              </div>
-            </div>
+            <h2 style="font-size: 20px; font-family: 'Outfit', sans-serif; margin-top: 14px; color: #FFF;">Service Tracking</h2>
+            <p style="font-size: 12.5px; opacity: 0.9; margin-top: 4px; line-height: 1.4; color: #E8F5E9;">Schedule preventative routines and log completed maintenance records.</p>
           </div>
         </div>
 
@@ -375,7 +368,7 @@
         <!-- Live Search -->
         <div class="toolbar-search">
           <span>🔍</span>
-          <input type="text" id="maintSearchInput" placeholder="Search maintenance by asset, technician, type..." onkeyup="filterMaintTable()">
+          <input type="text" id="maintSearchInput" placeholder="Search maintenance by asset, technician, type...">
         </div>
 
         <!-- Multi-Filter Dropdowns -->
@@ -387,15 +380,15 @@
             <option value="month">This Month</option>
           </select>
 
-          <select class="filter-select" id="statusFilterSelect" onchange="filterMaintTable()">
+          <select class="filter-select" id="statusFilterSelect">
             <option value="all">All Statuses</option>
-            <option value="Scheduled">Scheduled</option>
-            <option value="In Progress">In Progress</option>
-            <option value="Completed">Completed</option>
-            <option value="Overdue">Overdue</option>
+            <option value="UPCOMING">Upcoming</option>
+            <option value="DUE SOON">Due Soon</option>
+            <option value="OVERDUE">Overdue</option>
+            <option value="COMPLETED">Completed</option>
           </select>
 
-          <select class="filter-select" id="priorityFilterSelect" onchange="filterMaintTable()">
+          <select class="filter-select" id="priorityFilterSelect">
             <option value="all">All Priorities</option>
             <option value="Low">Low</option>
             <option value="Medium">Medium</option>
@@ -403,11 +396,8 @@
             <option value="Critical">Critical</option>
           </select>
 
-          <select class="filter-select" id="categoryFilterSelect" onchange="filterMaintTable()">
+          <select class="filter-select" id="categoryFilterSelect">
             <option value="all">All Categories</option>
-            <option value="Machinery">Machinery</option>
-            <option value="Hand Tool">Hand Tool</option>
-            <option value="Vehicle">Vehicle</option>
           </select>
         </div>
       </div>
@@ -427,58 +417,9 @@
             </tr>
           </thead>
           <tbody id="maintTableBody">
-            
-          <tbody id="maintTableBody">
             <tr><td colspan="7" style="text-align: center; padding: 20px; color: var(--text-secondary);">Loading maintenance data...</td></tr>
           </tbody>
-
-          </tbody>
         </table>
-      </div>
-
-      <!-- CALENDAR / SCHEDULE VISUALIZATION -->
-      <div class="neu-panel">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-          <h3 style="font-size: 16px;">September 2026 — Interactive Service Calendar</h3>
-          <span class="pill-badge pill-neutral">7-Day View</span>
-        </div>
-        
-        <div class="calendar-container">
-          <div class="calendar-card-day">
-            <strong style="font-size: 13px;">Mon 21</strong>
-            <div class="pill-badge pill-alert" style="font-size: 9.5px; padding: 2px 6px; width: fit-content;">Water Pump Overdue</div>
-          </div>
-
-          <div class="calendar-card-day">
-            <strong style="font-size: 13px;">Tue 22</strong>
-            <div class="pill-badge pill-attn" style="font-size: 9.5px; padding: 2px 6px; width: fit-content;">Sprayer Service</div>
-          </div>
-
-          <div class="calendar-card-day">
-            <strong style="font-size: 13px;">Wed 23</strong>
-            <span style="font-size: 11px; color: var(--text-tertiary);">No services due</span>
-          </div>
-
-          <div class="calendar-card-day">
-            <strong style="font-size: 13px;">Thu 24</strong>
-            <span style="font-size: 11px; color: var(--text-tertiary);">No services due</span>
-          </div>
-
-          <div class="calendar-card-day">
-            <strong style="font-size: 13px;">Fri 25</strong>
-            <div class="pill-badge pill-ok" style="font-size: 9.5px; padding: 2px 6px; width: fit-content;">Chainsaw Check</div>
-          </div>
-
-          <div class="calendar-card-day">
-            <strong style="font-size: 13px;">Sat 26</strong>
-            <span style="font-size: 11px; color: var(--text-tertiary);">Depot Closed</span>
-          </div>
-
-          <div class="calendar-card-day">
-            <strong style="font-size: 13px;">Sun 27</strong>
-            <span style="font-size: 11px; color: var(--text-tertiary);">Depot Closed</span>
-          </div>
-        </div>
       </div>
 
     </main>
@@ -497,10 +438,10 @@
             <p style="font-size: 12px; color: var(--text-secondary);">Assign asset service schedule &amp; technician notes.</p>
           </div>
         </div>
-        <button onclick="closeScheduleDrawer()" style="border:none; background:none; font-size:22px; cursor:pointer;">✕</button>
+        <button type="button" data-close-schedule style="border:none; background:none; font-size:22px; cursor:pointer;">✕</button>
       </div>
 
-      <form onsubmit="submitMaintSchedule(event)">
+      <form id="scheduleForm">
         <div style="display: flex; flex-direction: column; gap: 14px;">
           <div>
             <label style="font-size: 12px; font-weight: 600; color: var(--text-secondary);">Select Asset Unit *</label>
@@ -563,7 +504,7 @@
             <button type="submit" class="pill-btn pill-btn-emerald" style="flex:1; justify-content:center;">
               Save &amp; Schedule Task
             </button>
-            <button type="button" class="pill-btn pill-btn-light" onclick="closeScheduleDrawer()">
+            <button type="button" class="pill-btn pill-btn-light" data-close-schedule>
               Cancel
             </button>
           </div>
@@ -573,252 +514,8 @@
   </div>
 </div>
 
-<script>
-  let allSchedules = [];
-
-  // Drawer Handlers
-  function openScheduleDrawer(assetId) {
-    document.getElementById('scheduleDrawer').classList.add('open');
-    if (assetId) {
-      document.getElementById('maintAsset').value = assetId;
-    }
-  }
-
-  function closeScheduleDrawer() {
-    document.getElementById('scheduleDrawer').classList.remove('open');
-  }
-
-  async function submitMaintSchedule(e) {
-    e.preventDefault();
-    const assetSelectVal = document.getElementById('maintAsset').value;
-    const asset_id = Number(assetSelectVal);
-    const title = document.getElementById('maintType').value.trim();
-    const due_date = document.getElementById('maintDate').value;
-    const priority = document.getElementById('maintPriority').value;
-    const techName = document.getElementById('maintTech').value;
-    const notesInput = document.getElementById('maintNotes').value.trim();
-    const notes = techName ? `${notesInput ? notesInput + ' ' : ''}[Tech: ${techName}]` : notesInput;
-
-    if (!asset_id || isNaN(asset_id)) {
-      window.showToast?.('Please select a valid registered asset unit', 'error');
-      return;
-    }
-    if (!title || !due_date) {
-      window.showToast?.('Please fill out all required fields', 'error');
-      return;
-    }
-
-    try {
-      const res = await fetch('/api/v1/maintenance/schedules', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ asset_id, title, due_date, priority, notes })
-      });
-
-      if (res.ok) {
-        window.showToast?.(`Maintenance scheduled for asset`, 'success');
-        closeScheduleDrawer();
-        document.getElementById('maintType').value = '';
-        document.getElementById('maintNotes').value = '';
-        await loadMaintenanceData();
-      } else {
-        const err = await res.json();
-        window.showToast?.(err.error || 'Failed to schedule maintenance', 'error');
-      }
-    } catch (err) {
-      console.error(err);
-      window.showToast?.('Error scheduling task', 'error');
-    }
-  }
-
-  async function completeScheduleAction(id, title) {
-    const notes = prompt(`Mark "${title}" as completed?\nEnter optional technician notes:`, 'Completed regular service routine');
-    if (notes === null) return;
-
-    try {
-      const res = await fetch(`/api/v1/maintenance/schedules/${id}/complete`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ notes })
-      });
-
-      if (res.ok) {
-        window.showToast?.('Service marked completed and maintenance record logged', 'success');
-        await loadMaintenanceData();
-      } else {
-        const err = await res.json();
-        window.showToast?.(err.error || 'Failed to mark completed', 'error');
-      }
-    } catch (err) {
-      console.error(err);
-      window.showToast?.('Error completing maintenance', 'error');
-    }
-  }
-
-  // Toggle Hardware Diagnostic Node (Simulated status mode)
-  let diagActive = true;
-  function toggleDiagnostics() {
-    diagActive = !diagActive;
-    const track = document.getElementById('diagToggleTrack');
-    const label = document.getElementById('diagLabel');
-    if (diagActive) {
-      track.classList.remove('off');
-      label.textContent = 'Service Node: ONLINE';
-    } else {
-      track.classList.add('off');
-      label.textContent = 'Service Node: PAUSED';
-    }
-  }
-
-  async function loadMaintenanceData() {
-    try {
-      const [statsRes, schedRes, assetsRes, empsRes] = await Promise.all([
-        fetch('/api/v1/maintenance/stats'),
-        fetch('/api/v1/maintenance/schedules'),
-        fetch('/api/v1/assets'),
-        fetch('/api/v1/employees')
-      ]);
-
-      if (statsRes.ok) {
-        const stats = await statsRes.json();
-        document.getElementById('kpiDueToday').textContent = stats.due_today || stats.dueToday || 0;
-        document.getElementById('kpiUpcoming').textContent = stats.upcoming || 0;
-        document.getElementById('kpiOverdue').textContent = stats.overdue || 0;
-        document.getElementById('kpiInMaintenance').textContent = stats.in_maintenance || stats.inMaintenance || 0;
-        
-        document.getElementById('overdueCardTitle').textContent = `${stats.overdue || 0} Overdue Tasks`;
-        document.getElementById('overdueCardDesc').textContent = (stats.overdue || 0) > 0 
-          ? 'Requires immediate workshop attention and inspection.' 
-          : 'All scheduled maintenance tasks are currently up to date.';
-
-        document.getElementById('fleetHealthScore').textContent = `${stats.fleet_health || stats.fleetHealth || '100%'}`;
-        document.getElementById('fleetHealthSummary').textContent = `${stats.completed || 0} tasks completed. ${stats.in_maintenance || stats.inMaintenance || 0} assets in workshop.`;
-      }
-
-      if (schedRes.ok) {
-        const data = await schedRes.json();
-        allSchedules = Array.isArray(data) ? data : [];
-        renderSchedulesTable(allSchedules);
-
-        if (allSchedules.length > 0) {
-          const nextSched = allSchedules.find(s => s.status !== 'COMPLETED') || allSchedules[0];
-          document.getElementById('nextServiceHighlight').textContent = `${nextSched.maintenance_type || nextSched.title} (${nextSched.asset_name}) · ${new Date(nextSched.due_date).toLocaleDateString()}`;
-        }
-      }
-
-      if (assetsRes.ok) {
-        const data = await assetsRes.json();
-        const assets = Array.isArray(data) ? data : [];
-        const assetSelect = document.getElementById('maintAsset');
-        if (assets.length === 0) {
-          assetSelect.innerHTML = '<option value="">No assets registered</option>';
-        } else {
-          assetSelect.innerHTML = assets.map(a => `<option value="${a.id}">${escapeHtml(a.name)} (${escapeHtml(a.tag_id)})</option>`).join('');
-        }
-      }
-
-      if (empsRes && empsRes.ok) {
-        const data = await empsRes.json();
-        const emps = Array.isArray(data) ? data : [];
-        const techSelect = document.getElementById('maintTech');
-        if (emps.length > 0) {
-          techSelect.innerHTML = emps.map(e => `<option value="${escapeHtml(e.first_name)} ${escapeHtml(e.last_name)}">${escapeHtml(e.first_name)} ${escapeHtml(e.last_name)} (${escapeHtml(e.role_name || 'Staff')})</option>`).join('');
-        } else {
-          techSelect.innerHTML = '<option value="Internal Service Team">Internal Service Team</option>';
-        }
-      }
-    } catch (e) {
-      console.error(e);
-      document.getElementById('maintTableBody').innerHTML = '<tr><td colspan="7" style="text-align: center; padding: 20px; color: var(--rose-crimson);">Error loading maintenance data.</td></tr>';
-    }
-  }
-
-  function renderSchedulesTable(schedules) {
-    const tbody = document.getElementById('maintTableBody');
-    if (!schedules || schedules.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; padding: 30px; color: var(--text-tertiary);">No maintenance schedules found. Click "+ Schedule Maintenance" to create one.</td></tr>';
-      return;
-    }
-
-    tbody.innerHTML = schedules.map(s => {
-      const priorityClass = s.priority === 'Critical' ? 'priority-critical' : (s.priority === 'High' ? 'priority-high' : 'priority-medium');
-      const isCompleted = s.status === 'COMPLETED';
-      const statusBadge = isCompleted ? 'pill-ok' : (s.status === 'IN_PROGRESS' ? 'pill-neutral' : 'pill-alert');
-
-      return `
-        <tr data-status="${s.status || 'SCHEDULED'}" data-priority="${s.priority || 'Medium'}" data-category="${s.asset_type || 'General'}">
-          <td>
-            <div style="display: flex; align-items: center; gap: 10px; cursor: pointer;" onclick="window.location.href='asset-details.html?id=${s.asset_id}'">
-              <div style="width: 32px; height: 32px; border-radius: 8px; background: rgba(255,255,255,0.9); border: 1px solid rgba(200,192,175,0.4); display: flex; align-items: center; justify-content: center;">🔧</div>
-              <div>
-                <strong style="font-size: 13.5px;">${escapeHtml(s.asset_name || 'Asset')}</strong>
-                <div class="mono" style="font-size: 11px; color: var(--emerald-deep);">${escapeHtml(s.asset_tag || s.tag_id || '')}</div>
-              </div>
-            </div>
-          </td>
-          <td>${escapeHtml(s.maintenance_type || s.title || 'General Service')}</td>
-          <td><span style="font-weight: 600;">${new Date(s.due_date).toLocaleDateString()}</span></td>
-          <td>${escapeHtml(s.technician_name || 'Maintenance Team')}</td>
-          <td><span class="priority-pill ${priorityClass}">${escapeHtml(s.priority || 'Medium')}</span></td>
-          <td><span class="pill-badge ${statusBadge}">${s.status || 'SCHEDULED'}</span></td>
-          <td style="text-align: center;">
-            <div style="display: flex; gap: 6px; justify-content: center;">
-              ${!isCompleted ? `<button class="pill-btn pill-btn-emerald" style="padding: 4px 10px; font-size: 11.5px;" onclick="completeScheduleAction(${s.id}, '${escapeHtml(s.maintenance_type || s.title)}')">Complete</button>` : `<span style="font-size:11px; color:var(--text-tertiary);">Done</span>`}
-              <div class="dropdown-wrapper">
-                <button class="action-menu-btn" onclick="toggleDropdown(this)">•••</button>
-                <div class="dropdown-menu">
-                  <div class="dropdown-item" onclick="window.location.href='asset-details.html?id=${s.asset_id}'">👁️ View Asset</div>
-                </div>
-              </div>
-            </div>
-          </td>
-        </tr>
-      `;
-    }).join('');
-  }
-
-  function filterMaintTable() {
-    const q = (document.getElementById('maintSearchInput')?.value || '').toLowerCase();
-    const statusVal = document.getElementById('statusFilterSelect')?.value || 'all';
-    const priorityVal = document.getElementById('priorityFilterSelect')?.value || 'all';
-
-    const filtered = allSchedules.filter(s => {
-      const text = `${s.asset_name || ''} ${s.title || s.maintenance_type || ''} ${s.asset_tag || ''}`.toLowerCase();
-      const matchesSearch = !q || text.includes(q);
-      const matchesStatus = (statusVal === 'all' || (s.status || '').toLowerCase() === statusVal.toLowerCase());
-      const matchesPriority = (priorityVal === 'all' || (s.priority || '').toLowerCase() === priorityVal.toLowerCase());
-      return matchesSearch && matchesStatus && matchesPriority;
-    });
-
-    renderSchedulesTable(filtered);
-  }
-
-  function filterByOverdue() {
-    document.getElementById('statusFilterSelect').value = 'Scheduled';
-    filterMaintTable();
-  }
-
-  function toggleDropdown(btn) {
-    document.querySelectorAll('.dropdown-menu').forEach(m => {
-      if (m !== btn.nextElementSibling) m.classList.remove('open');
-    });
-    btn.nextElementSibling.classList.toggle('open');
-  }
-
-  document.addEventListener('click', function(e) {
-    if (!e.target.classList.contains('action-menu-btn')) {
-      document.querySelectorAll('.dropdown-menu').forEach(m => m.classList.remove('open'));
-    }
-  });
-
-  function escapeHtml(str) {
-    if (!str) return '';
-    return String(str).replace(/[&<>'"]/g, 
-      tag => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[tag] || tag));
-  }
-
-  window.addEventListener('shell-ready', loadMaintenanceData);
-</script>
+<script src="../js/core.js"></script>
+<script src="../js/pages/maintenance.js"></script>
 <script src="../js/shell.js"></script>
 </body>
 </html>

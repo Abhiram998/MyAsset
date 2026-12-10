@@ -294,10 +294,6 @@
 </head>
 <body>
 
-  <div class="desktop-bar">
-    <a href="overview.html">← Back to Main Web App</a>
-  </div>
-
   <div class="mobile-frame">
     <!-- Status bar simulation -->
     <div class="mobile-status-bar">
@@ -314,13 +310,13 @@
           <p id="workerRoleSite">Field Operations · <span class="site-pill" id="workerSite">Active Scope</span></p>
         </div>
       </div>
-      <div style="font-size: 20px; cursor: pointer; color: var(--text-secondary);" onclick="location.href='alerts.html'">🔔</div>
+      <button type="button" class="btn-field-secondary" id="fieldLogoutBtn" style="padding: 6px 12px; font-size: 11px;">Log out</button>
     </div>
 
     <!-- Body Content -->
     <div class="field-body">
       <!-- Quick Scan Card -->
-      <div class="scan-card" onclick="promptScanLookup()">
+      <div class="scan-card" id="scanCardBtn">
         <div class="scan-icon-wrap">📱</div>
         <h2>Manual / Tag Lookup</h2>
         <p>Enter or scan equipment tag ID code for instant details, status tracking, or verification.</p>
@@ -354,226 +350,18 @@
         <span class="nav-icon">📋</span>
         <span>My Day</span>
       </div>
-      <div class="nav-item" onclick="location.href='assets.html'">
+      <div class="nav-item" data-href="assets.html">
         <span class="nav-icon">📦</span>
         <span>Equipment</span>
       </div>
-      <div class="nav-item" onclick="location.href='maintenance.html'">
-        <span class="nav-icon">🛠️</span>
-        <span>Service</span>
-      </div>
-      <div class="nav-item" onclick="location.href='activity.html'">
-        <span class="nav-icon">⚡</span>
-        <span>Activity</span>
+      <div class="nav-item" data-href="overview.html">
+        <span class="nav-icon">🏠</span>
+        <span>Overview</span>
       </div>
     </div>
   </div>
 
-<script>
-  let currentUser = null;
-  let myAssignments = [];
-  let myTasks = [];
-
-  function updateClock() {
-    const now = new Date();
-    document.getElementById('currentTimeDisplay').textContent = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  }
-
-  async function loadFieldData() {
-    updateClock();
-    try {
-      // Load current user profile
-      const authRes = await fetch('/api/v1/auth/me');
-      if (authRes.ok) {
-        currentUser = await authRes.json();
-        const name = currentUser.display_name || currentUser.name || currentUser.email || 'Field Worker';
-        document.getElementById('workerFullName').textContent = name;
-        const initials = name.split(' ').map(n=>n[0]).join('').substring(0,2).toUpperCase() || 'FW';
-        document.getElementById('workerInitials').textContent = initials;
-        document.getElementById('workerRoleSite').innerHTML = `${escapeHtml(currentUser.role_name || 'FIELD WORKER')} · <span class="site-pill">${escapeHtml(currentUser.organization_name || 'MyAsset')}</span>`;
-      }
-
-      // Load assignments & tasks (server automatically scopes for Field Worker)
-      const [asnRes, tasksRes] = await Promise.all([
-        fetch('/api/v1/assignments'),
-        fetch('/api/v1/tasks')
-      ]);
-
-      if (asnRes.ok) {
-        const allAsn = await asnRes.json();
-        // Active assignments for this worker
-        myAssignments = allAsn.filter(a => !a.returned_at);
-        document.getElementById('assetCountBadge').textContent = `${myAssignments.length} Active`;
-        renderFieldAssets(myAssignments);
-      }
-
-      if (tasksRes.ok) {
-        myTasks = await tasksRes.json();
-        document.getElementById('taskCountBadge').textContent = `${myTasks.length} Tasks`;
-        renderFieldTasks(myTasks);
-      }
-
-    } catch(e) {
-      console.error(e);
-      document.getElementById('assetsContainer').innerHTML = '<div style="color: var(--rose-crimson); font-size: 13px; text-align: center; padding: 20px;">Error connecting to database</div>';
-      document.getElementById('tasksContainer').innerHTML = '<div style="color: var(--rose-crimson); font-size: 13px; text-align: center; padding: 20px;">Error connecting to database</div>';
-    }
-  }
-
-  function renderFieldAssets(assignments) {
-    const container = document.getElementById('assetsContainer');
-    if (!assignments || assignments.length === 0) {
-      container.innerHTML = '<div style="color: var(--text-secondary); font-size: 13px; text-align: center; padding: 24px; background: var(--panel-bg); border-radius: 14px;">No equipment currently checked out to your profile.</div>';
-      return;
-    }
-
-    container.innerHTML = assignments.map(a => `
-      <div class="field-card">
-        <div class="field-card-header">
-          <div>
-            <h3 class="field-card-title">${escapeHtml(a.asset_name)}</h3>
-            <p class="field-card-sub">Deployed since ${new Date(a.assigned_at).toLocaleDateString()}</p>
-          </div>
-          <span class="status-chip checked-out">Checked Out</span>
-        </div>
-        <div class="field-card-footer">
-          <span class="field-card-meta">${escapeHtml(a.tag_id)} · ${escapeHtml(a.zone_name || 'Assigned')}</span>
-          <button class="btn-field-action" onclick="returnFieldAsset(${a.id}, '${escapeHtml(a.asset_name)}')">Check In</button>
-        </div>
-      </div>
-    `).join('');
-  }
-
-  function renderFieldTasks(tasks) {
-    const container = document.getElementById('tasksContainer');
-    if (!tasks || tasks.length === 0) {
-      container.innerHTML = '<div style="color: var(--text-secondary); font-size: 13px; text-align: center; padding: 24px; background: var(--panel-bg); border-radius: 14px;">No pending work orders or tasks.</div>';
-      return;
-    }
-
-    container.innerHTML = tasks.map(task => {
-      let statusClass = 'upcoming';
-      if (task.status === 'IN PROGRESS') statusClass = 'in-progress';
-      else if (task.status === 'COMPLETED') statusClass = 'completed';
-
-      return `
-        <div class="field-card">
-          <div class="field-card-header">
-            <div>
-              <h3 class="field-card-title">${escapeHtml(task.title)}</h3>
-              <p class="field-card-sub">${escapeHtml(task.description || 'Standard task instructions')}</p>
-            </div>
-            <span class="status-chip ${statusClass}">${task.status}</span>
-          </div>
-          <div class="field-card-footer">
-            <span class="field-card-meta">${task.due_date ? 'DUE ' + new Date(task.due_date).toLocaleDateString() : 'ACTIVE'}</span>
-            ${task.status !== 'COMPLETED' ? `
-              <button class="btn-field-secondary" onclick="advanceTaskStatus(${task.id}, '${task.status}')">Update Status →</button>
-            ` : `<span style="font-size:11px; color:var(--status-ok-text); font-weight:700;">✓ Finished</span>`}
-          </div>
-        </div>
-      `;
-    }).join('');
-  }
-
-  function showToast(msg, type = 'info') {
-    let toast = document.getElementById('field-toast');
-    if (!toast) {
-      toast = document.createElement('div');
-      toast.id = 'field-toast';
-      toast.style.cssText = 'position:fixed;bottom:80px;left:50%;transform:translateX(-50%);max-width:90%;padding:12px 18px;border-radius:10px;font-size:13px;font-weight:500;z-index:9999;box-shadow:0 8px 24px rgba(0,0,0,0.5);transition:all 0.25s ease;display:none;text-align:center;';
-      document.body.appendChild(toast);
-    }
-    toast.textContent = msg;
-    if (type === 'success') {
-      toast.style.background = '#064e3b';
-      toast.style.color = '#6ee7b7';
-      toast.style.border = '1px solid #059669';
-    } else if (type === 'error') {
-      toast.style.background = '#7f1d1d';
-      toast.style.color = '#fca5a5';
-      toast.style.border = '1px solid #dc2626';
-    } else {
-      toast.style.background = '#1e293b';
-      toast.style.color = '#94a3b8';
-      toast.style.border = '1px solid #334155';
-    }
-    toast.style.display = 'block';
-    toast.style.opacity = '1';
-    clearTimeout(toast._timeout);
-    toast._timeout = setTimeout(() => {
-      toast.style.opacity = '0';
-      setTimeout(() => { toast.style.display = 'none'; }, 250);
-    }, 3500);
-  }
-
-  async function returnFieldAsset(assignmentId, assetName) {
-    if (!confirm(`Confirm check-in and return for "${assetName}"?`)) return;
-
-    try {
-      const res = await fetch(`/api/v1/assignments/${assignmentId}/return`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ notes: 'Returned via Field Mobile View' })
-      });
-
-      if (res.ok) {
-        showToast(`"${assetName}" returned successfully.`, 'success');
-        await loadFieldData();
-      } else {
-        const err = await res.json();
-        showToast(err.error || 'Failed to check in asset', 'error');
-      }
-    } catch(e) {
-      console.error(e);
-      showToast('Error returning asset', 'error');
-    }
-  }
-
-  async function advanceTaskStatus(taskId, currentStatus) {
-    const nextMap = {
-      'ASSIGNED': 'IN PROGRESS',
-      'IN PROGRESS': 'VERIFICATION',
-      'VERIFICATION': 'COMPLETED'
-    };
-    const nextStatus = nextMap[currentStatus] || 'COMPLETED';
-
-    if (!confirm(`Advance task lifecycle to "${nextStatus}"?`)) return;
-
-    try {
-      const res = await fetch(`/api/v1/tasks/${taskId}/status`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: nextStatus })
-      });
-
-      if (res.ok) {
-        showToast(`Task advanced to ${nextStatus}`, 'success');
-        await loadFieldData();
-      } else {
-        const err = await res.json();
-        showToast(err.error || 'Failed to update task status', 'error');
-      }
-    } catch (e) {
-      console.error(e);
-      showToast('Error updating task', 'error');
-    }
-  }
-
-  function promptScanLookup() {
-    const code = prompt('Enter Asset Tag ID to lookup (e.g. AST-0001):');
-    if (code) {
-      window.location.href = `assets.html?search=${encodeURIComponent(code.trim())}`;
-    }
-  }
-
-  function escapeHtml(str) {
-    if (!str) return '';
-    return String(str).replace(/[&<>'"]/g, 
-      tag => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[tag] || tag));
-  }
-
-  window.addEventListener('DOMContentLoaded', loadFieldData);
-</script>
+<script src="../js/core.js"></script>
+<script src="../js/pages/field.js"></script>
 </body>
 </html>

@@ -61,7 +61,7 @@
 
       <div class="app-search">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-        <input type="text" id="employeeSearchInput" placeholder="Search employees by name, role, site..." onkeyup="filterEmployees()">
+        <input type="text" id="employeeSearchInput" placeholder="Search employees by name, role, site...">
       </div>
 
       <div class="app-topbar-actions">
@@ -70,7 +70,7 @@
           <span class="app-avatar" aria-hidden="true"></span>
           <span class="app-user-name"></span>
         </div>
-        <button class="pill-btn pill-btn-emerald app-cta" id="appAddEmployeeBtn" onclick="openAddEmployeeModal()" aria-label="Add Employee">
+        <button type="button" class="pill-btn pill-btn-emerald app-cta" id="appAddEmployeeBtn" aria-label="Add Employee">
           <span class="app-cta-icon" aria-hidden="true">+</span><span class="app-cta-label">Add Employee</span>
         </button>
       </div>
@@ -84,12 +84,12 @@
         </div>
 
         <div style="display: flex; gap: 8px;">
-          <select class="filter-select" id="roleFilterSelect" onchange="filterEmployees()">
+          <select class="filter-select" id="roleFilterSelect">
             <option value="all">All Roles</option>
           </select>
 
-          <button class="pill-btn pill-btn-light" id="viewToggleBtn" onclick="toggleViewMode()">Switch to Table View</button>
-          <button class="pill-btn pill-btn-emerald" id="pageAddEmployeeBtn" onclick="openAddEmployeeModal()">+ Add Employee</button>
+          <button type="button" class="pill-btn pill-btn-light" id="viewToggleBtn">Switch to Table View</button>
+          <button type="button" class="pill-btn pill-btn-emerald" id="pageAddEmployeeBtn">+ Add Employee</button>
         </div>
       </div>
 
@@ -127,9 +127,9 @@
   <div class="modal-card">
     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
       <h3 style="font-size: 18px; font-weight: 800;">Register Personnel &amp; Crew</h3>
-      <button onclick="closeAddEmployeeModal()" style="border:none; background:none; font-size:20px; cursor:pointer;">✕</button>
+      <button type="button" data-close-add-employee style="border:none; background:none; font-size:20px; cursor:pointer;">✕</button>
     </div>
-    <form onsubmit="handleAddEmployeeSubmit(event)">
+    <form id="addEmployeeForm">
       <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
         <div class="modal-field">
           <label>First Name *</label>
@@ -183,7 +183,7 @@
           <div class="modal-field">
             <label>Password</label>
             <div class="neu-inset" style="padding: 8px 14px;">
-              <input type="password" id="newPassword" placeholder="Minimum 6 chars" style="border:none; background:transparent; width:100%; outline:none;">
+              <input type="password" id="newPassword" minlength="12" placeholder="Minimum 12 chars" style="border:none; background:transparent; width:100%; outline:none;">
             </div>
           </div>
         </div>
@@ -191,7 +191,7 @@
 
       <div style="display: flex; gap: 10px; margin-top: 20px;">
         <button type="submit" class="pill-btn pill-btn-emerald" style="flex: 1; justify-content: center;">Save Employee</button>
-        <button type="button" class="pill-btn pill-btn-light" onclick="closeAddEmployeeModal()">Cancel</button>
+        <button type="button" class="pill-btn pill-btn-light" data-close-add-employee>Cancel</button>
       </div>
     </form>
   </div>
@@ -202,9 +202,9 @@
   <div class="modal-card">
     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
       <h3 style="font-size: 18px; font-weight: 800;">Edit Employee &amp; Site Assignment</h3>
-      <button type="button" onclick="closeEditEmployeeModal()" style="border:none; background:none; font-size:20px; cursor:pointer;" aria-label="Close modal">✕</button>
+      <button type="button" data-close-edit-employee style="border:none; background:none; font-size:20px; cursor:pointer;" aria-label="Close modal">✕</button>
     </div>
-    <form onsubmit="handleEditEmployeeSubmit(event)">
+    <form id="editEmployeeForm">
       <input type="hidden" id="editEmployeeId">
       <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
         <div class="modal-field">
@@ -252,327 +252,14 @@
 
       <div style="display: flex; gap: 10px; margin-top: 20px;">
         <button type="submit" class="pill-btn pill-btn-emerald" style="flex: 1; justify-content: center;">Save Changes</button>
-        <button type="button" class="pill-btn pill-btn-light" onclick="closeEditEmployeeModal()">Cancel</button>
+        <button type="button" class="pill-btn pill-btn-light" data-close-edit-employee>Cancel</button>
       </div>
     </form>
   </div>
 </div>
 
-<script>
-  let isTableView = false;
-  let allEmployees = [];
-  let cachedZones = [];
-
-  function toggleViewMode() {
-    isTableView = !isTableView;
-    document.getElementById('cardViewContainer').style.display = isTableView ? 'none' : 'grid';
-    document.getElementById('tableViewContainer').style.display = isTableView ? 'block' : 'none';
-    document.getElementById('viewToggleBtn').textContent = isTableView ? 'Switch to Card View' : 'Switch to Table View';
-  }
-
-  function getInitials(firstName, lastName) {
-    const f = firstName ? firstName[0] : '';
-    const l = lastName ? lastName[0] : '';
-    return (f + l).toUpperCase() || 'EM';
-  }
-
-  function checkRolePermissions() {
-    const canManage = window.currentUser && (window.currentUser.role_name === 'ADMIN' || window.currentUser.role_name === 'OPERATIONS MANAGER');
-    const appAddBtn = document.getElementById('appAddEmployeeBtn');
-    const pageAddBtn = document.getElementById('pageAddEmployeeBtn');
-    const actionsHeader = document.getElementById('actionsColHeader');
-    if (appAddBtn) appAddBtn.style.display = canManage ? '' : 'none';
-    if (pageAddBtn) pageAddBtn.style.display = canManage ? '' : 'none';
-    if (actionsHeader) actionsHeader.style.display = canManage ? '' : 'none';
-  }
-
-  function renderEmployees() {
-    const cardContainer = document.getElementById('cardViewContainer');
-    const tableBody = document.getElementById('tableBody');
-    const canManage = window.currentUser && (window.currentUser.role_name === 'ADMIN' || window.currentUser.role_name === 'OPERATIONS MANAGER');
-    
-    if (allEmployees.length === 0) {
-      cardContainer.innerHTML = '<div class="empty-state" style="grid-column: 1 / -1;">No employees registered yet.</div>';
-      tableBody.innerHTML = '<tr><td colspan="7" class="empty-state" style="text-align: center; padding: 20px;">No employees found.</td></tr>';
-      return;
-    }
-
-    cardContainer.innerHTML = '';
-    tableBody.innerHTML = '';
-
-    allEmployees.forEach(emp => {
-      const initials = getInitials(emp.first_name, emp.last_name);
-      const fullName = `${emp.first_name} ${emp.last_name}`;
-      const role = emp.role_name || emp.job_title || 'Staff';
-      const badgeClass = role === 'ADMIN' ? 'pill-alert' : 
-        (role === 'SITE / CREW SUPERVISOR' ? 'pill-ok' : 
-        (role === 'MAINTENANCE STAFF' ? 'pill-attn' : 'pill-neutral'));
-
-      // Defensively parse assigned_zones whether it is array, string, or comma list
-      let zones = 'Unassigned';
-      if (emp.assigned_zone_names && typeof emp.assigned_zone_names === 'string' && emp.assigned_zone_names.trim()) {
-        zones = emp.assigned_zone_names.trim();
-      } else if (emp.assigned_zones) {
-        if (Array.isArray(emp.assigned_zones) && emp.assigned_zones.length > 0) {
-          zones = emp.assigned_zones.map(z => typeof z === 'object' && z !== null ? (z.name || z.zone_name) : z).filter(Boolean).join(', ');
-        } else if (typeof emp.assigned_zones === 'string' && emp.assigned_zones.trim()) {
-          zones = emp.assigned_zones.trim();
-        }
-      } else if (emp.zones && Array.isArray(emp.zones) && emp.zones.length > 0) {
-        zones = emp.zones.map(z => z.name || z.zone_name || z).filter(Boolean).join(', ');
-      }
-      if (!zones) zones = 'Unassigned';
-
-      // Render Card
-      const card = document.createElement('div');
-      card.className = 'neu-panel employee-card';
-      card.dataset.role = role;
-      card.dataset.name = fullName.toLowerCase();
-      
-      card.innerHTML = `
-        <div style="display: flex; gap: 14px; align-items: center; margin-bottom: 14px;">
-          <div class="employee-avatar-box">${initials}</div>
-          <div>
-            <h3 style="font-size: 16px;">${escapeHtml(fullName)}</h3>
-            <span class="pill-badge ${badgeClass}" style="font-size: 10px;">${escapeHtml(role)}</span>
-          </div>
-        </div>
-        <div style="font-size: 12.5px; color: var(--text-secondary); display: flex; flex-direction: column; gap: 6px;">
-          <div>📍 <strong>Sites:</strong> ${escapeHtml(zones)}</div>
-          <div>🟢 <strong>Status:</strong> ${escapeHtml(emp.status || 'ACTIVE')}</div>
-          <div>📋 <strong>Tasks:</strong> ${emp.task_count || 0} Assigned</div>
-          <div>⏱️ <strong>Joined:</strong> ${emp.created_at ? new Date(emp.created_at).toLocaleDateString() : '—'}</div>
-        </div>
-        ${canManage ? `
-          <div style="margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--status-neutral-bg); display: flex; justify-content: flex-end;">
-            <button class="pill-btn pill-btn-light" style="padding: 4px 12px; font-size: 11.5px;" onclick="openEditEmployeeModal(${emp.id})">Edit / Assign Site ✎</button>
-          </div>
-        ` : ''}
-      `;
-      cardContainer.appendChild(card);
-
-      // Render Table Row
-      const tr = document.createElement('tr');
-      tr.style.borderBottom = '1px solid var(--status-neutral-bg)';
-      tr.className = 'employee-table-row';
-      tr.dataset.role = role;
-      tr.dataset.name = fullName.toLowerCase();
-
-      tr.innerHTML = `
-        <td style="padding: 14px 18px;"><strong>${escapeHtml(fullName)}</strong></td>
-        <td style="padding: 14px 18px;"><span class="pill-badge ${badgeClass}">${escapeHtml(role)}</span></td>
-        <td style="padding: 14px 18px;">${escapeHtml(zones)}</td>
-        <td style="padding: 14px 18px;">${escapeHtml(emp.status || 'ACTIVE')}</td>
-        <td style="padding: 14px 18px;">${emp.task_count || 0}</td>
-        <td style="padding: 14px 18px;">${emp.created_at ? new Date(emp.created_at).toLocaleDateString() : '—'}</td>
-        ${canManage ? `
-          <td style="padding: 14px 18px; text-align: right;">
-            <button class="pill-btn pill-btn-light" style="padding: 4px 10px; font-size: 11.5px;" onclick="openEditEmployeeModal(${emp.id})">Edit ✎</button>
-          </td>
-        ` : '<td></td>'}
-      `;
-      tableBody.appendChild(tr);
-    });
-  }
-
-  async function loadZonesForSelect() {
-    try {
-      const res = await fetch('/api/v1/zones');
-      if (res.ok) {
-        const raw = await res.json();
-        cachedZones = Array.isArray(raw) ? raw : (raw && Array.isArray(raw.data) ? raw.data : []);
-      }
-    } catch(e) {
-      console.warn('Could not cache zones:', e);
-    }
-  }
-
-  async function loadEmployees() {
-    checkRolePermissions();
-    try {
-      const res = await fetch('/api/v1/employees');
-      if (res.ok) {
-        const raw = await res.json();
-        allEmployees = Array.isArray(raw) ? raw : (raw && Array.isArray(raw.data) ? raw.data : []);
-        
-        // Populate Role Filter dropdown based on actual data
-        const roles = [...new Set(allEmployees.map(e => e.role_name || e.job_title))].filter(Boolean);
-        const roleSelect = document.getElementById('roleFilterSelect');
-        roleSelect.innerHTML = '<option value="all">All Roles</option>';
-        roles.forEach(role => {
-          roleSelect.innerHTML += `<option value="${escapeHtml(role)}">${escapeHtml(role)}</option>`;
-        });
-
-        renderEmployees();
-      }
-    } catch(e) {
-      console.error(e);
-      document.getElementById('cardViewContainer').innerHTML = '<div class="empty-state" style="grid-column: 1 / -1; color: var(--rose-crimson);">Failed to load employees</div>';
-    }
-  }
-
-  async function openAddEmployeeModal() {
-    document.getElementById('addEmployeeModal').classList.add('open');
-    const zoneSelect = document.getElementById('newZoneId');
-    if (cachedZones.length === 0) {
-      await loadZonesForSelect();
-    }
-    zoneSelect.innerHTML = '<option value="">— Unassigned —</option>' + 
-      cachedZones.map(z => `<option value="${z.id}">${escapeHtml(z.name)}</option>`).join('');
-  }
-
-  function closeAddEmployeeModal() {
-    document.getElementById('addEmployeeModal').classList.remove('open');
-  }
-
-  async function openEditEmployeeModal(empId) {
-    const emp = allEmployees.find(e => e.id === empId);
-    if (!emp) return;
-
-    document.getElementById('editEmployeeId').value = emp.id;
-    document.getElementById('editFirstName').value = emp.first_name || '';
-    document.getElementById('editLastName').value = emp.last_name || '';
-    document.getElementById('editStatus').value = emp.status || 'ACTIVE';
-
-    const roleSelect = document.getElementById('editRoleName');
-    const currentRole = emp.role_name || emp.job_title || 'FIELD WORKER';
-    roleSelect.value = currentRole;
-
-    const isAdmin = window.currentUser && window.currentUser.role_name === 'ADMIN';
-    roleSelect.disabled = !isAdmin;
-
-    const zoneSelect = document.getElementById('editZoneId');
-    if (cachedZones.length === 0) {
-      await loadZonesForSelect();
-    }
-
-    zoneSelect.innerHTML = '<option value="">— Unassigned —</option>' + 
-      cachedZones.map(z => `<option value="${z.id}">${escapeHtml(z.name)}</option>`).join('');
-
-    // Pre-select current zone if assigned
-    if (emp.assigned_zones && Array.isArray(emp.assigned_zones) && emp.assigned_zones.length > 0) {
-      const currentZoneName = emp.assigned_zones[0];
-      const match = cachedZones.find(z => z.name === currentZoneName);
-      if (match) zoneSelect.value = match.id;
-    }
-
-    document.getElementById('editEmployeeModal').classList.add('open');
-  }
-
-  function closeEditEmployeeModal() {
-    document.getElementById('editEmployeeModal').classList.remove('open');
-  }
-
-  async function handleEditEmployeeSubmit(e) {
-    e.preventDefault();
-    const id = document.getElementById('editEmployeeId').value;
-    const first_name = document.getElementById('editFirstName').value.trim();
-    const last_name = document.getElementById('editLastName').value.trim();
-    const status = document.getElementById('editStatus').value;
-    const role_name = document.getElementById('editRoleName').value;
-    const zone_id = document.getElementById('editZoneId').value ? Number(document.getElementById('editZoneId').value) : null;
-
-    const payload = {
-      first_name,
-      last_name,
-      status,
-      role_name,
-      zone_ids: zone_id ? [zone_id] : []
-    };
-
-    try {
-      const res = await fetch(`/api/v1/employees/${id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-
-      if (res.ok) {
-        window.showToast?.('Employee details and site assignment updated', 'success');
-        closeEditEmployeeModal();
-        await loadEmployees();
-      } else {
-        const err = await res.json();
-        window.showToast?.(err.error || 'Failed to update employee', 'error');
-      }
-    } catch (err) {
-      console.error(err);
-      window.showToast?.('Network error updating employee', 'error');
-    }
-  }
-
-  async function handleAddEmployeeSubmit(e) {
-    e.preventDefault();
-    const first_name = document.getElementById('newFirstName').value.trim();
-    const last_name = document.getElementById('newLastName').value.trim();
-    const job_title = document.getElementById('newJobTitle').value.trim();
-    const role_name = document.getElementById('newRoleName').value;
-    const zone_id = document.getElementById('newZoneId').value ? Number(document.getElementById('newZoneId').value) : null;
-    const email = document.getElementById('newEmail').value.trim() || undefined;
-    const password = document.getElementById('newPassword').value || undefined;
-
-    const payload = {
-      first_name,
-      last_name,
-      job_title: job_title || role_name,
-      role_name,
-      zone_ids: zone_id ? [zone_id] : [],
-      email,
-      password
-    };
-
-    try {
-      const res = await fetch('/api/v1/employees', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-
-      if (res.ok) {
-        window.showToast?.('Employee successfully registered', 'success');
-        closeAddEmployeeModal();
-        await loadEmployees();
-      } else {
-        const err = await res.json();
-        window.showToast?.(err.error || 'Failed to add employee', 'error');
-      }
-    } catch (err) {
-      console.error(err);
-      window.showToast?.('Network error adding employee', 'error');
-    }
-  }
-
-  function filterEmployees() {
-    const q = (document.getElementById('employeeSearchInput')?.value || '').toLowerCase();
-    const roleVal = document.getElementById('roleFilterSelect')?.value || 'all';
-    
-    // Filter Cards
-    document.querySelectorAll('.employee-card').forEach(card => {
-      const text = card.textContent.toLowerCase();
-      const role = card.getAttribute('data-role');
-      const matchesSearch = !q || text.includes(q);
-      const matchesRole = (roleVal === 'all' || role === roleVal);
-      card.style.display = (matchesSearch && matchesRole) ? '' : 'none';
-    });
-
-    // Filter Table Rows
-    document.querySelectorAll('.employee-table-row').forEach(row => {
-      const text = row.textContent.toLowerCase();
-      const role = row.getAttribute('data-role');
-      const matchesSearch = !q || text.includes(q);
-      const matchesRole = (roleVal === 'all' || role === roleVal);
-      row.style.display = (matchesSearch && matchesRole) ? '' : 'none';
-    });
-  }
-
-  function escapeHtml(str) {
-    if (!str) return '';
-    return String(str).replace(/[&<>'"]/g, 
-      tag => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[tag] || tag));
-  }
-
-  window.addEventListener('shell-ready', loadEmployees);
-</script>
+<script src="../js/core.js"></script>
+<script src="../js/pages/employees.js"></script>
 <script src="../js/shell.js"></script>
 </body>
 </html>

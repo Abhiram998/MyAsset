@@ -282,7 +282,7 @@
 
       <div class="app-search">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-        <input type="text" placeholder="Search assets, employees, locations..." readonly onclick="openAddDrawer()">
+        <input type="text" placeholder="Search assets, employees, locations..." readonly>
       <span class="pill-badge pill-neutral" style="font-size:10px;">⌘K</span>
       </div>
 
@@ -292,7 +292,7 @@
           <span class="app-avatar" aria-hidden="true"></span>
           <span class="app-user-name"></span>
         </div>
-      <button class="pill-btn pill-btn-emerald app-cta" id="appAddAssetBtn" onclick="openAddDrawer()" aria-label="Add Asset">
+      <button type="button" class="pill-btn pill-btn-emerald app-cta" id="appAddAssetBtn" aria-label="Add Asset">
         <span class="app-cta-icon" aria-hidden="true">+</span><span class="app-cta-label">Add Asset</span>
       </button>
       </div>
@@ -307,7 +307,7 @@
           <p id="pageSubtitle" style="font-size: 13.5px; color: var(--text-secondary); margin-top: 2px;">Manage and monitor all registered assets.</p>
         </div>
 
-        <button class="pill-btn pill-btn-emerald" id="pageAddAssetBtn" onclick="openAddDrawer()">
+        <button type="button" class="pill-btn pill-btn-emerald" id="pageAddAssetBtn">
           <span>+ Add Asset</span>
         </button>
       </div>
@@ -315,10 +315,10 @@
       <!-- FIELD WORKER PERSONAL SCOPE TABS -->
       <div id="fieldWorkerTabs" style="display: none; margin-bottom: 20px;">
         <div style="display: flex; gap: 8px; padding: 4px; background: #EAE6DC; border-radius: var(--radius-pill); box-shadow: inset 2px 3px 6px var(--inset-dark); width: fit-content;">
-          <button class="filter-chip active" id="scopeBtnCurrent" onclick="switchFieldWorkerScope('current')" style="box-shadow: none;">
+          <button type="button" class="filter-chip active" id="scopeBtnCurrent" style="box-shadow: none;">
             📦 My Assigned Assets
           </button>
-          <button class="filter-chip" id="scopeBtnHistory" onclick="switchFieldWorkerScope('history')" style="box-shadow: none;">
+          <button type="button" class="filter-chip" id="scopeBtnHistory" style="box-shadow: none;">
             📜 My Asset History
           </button>
         </div>
@@ -329,34 +329,29 @@
         <!-- Live Search -->
         <div class="toolbar-search">
           <span>🔍</span>
-          <input type="text" id="tableSearchInput" placeholder="Search assets by name, ID, serial number..." onkeyup="filterTable()">
+          <input type="text" id="tableSearchInput" placeholder="Search assets by name, ID, serial number...">
         </div>
 
         <!-- Filter Dropdowns & Controls -->
         <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
-          <select class="filter-select" id="sortSelect" onchange="sortTable()">
+          <select class="filter-select" id="sortSelect">
             <option value="activity">Sort by: Last Activity</option>
             <option value="name">Sort by: Asset Name A-Z</option>
             <option value="id">Sort by: Asset Tag ID</option>
           </select>
 
-          <select class="filter-select" id="locationFilter" onchange="filterTable()">
+          <select class="filter-select" id="locationFilter">
             <option value="all">All Locations</option>
-            <option value="Site 04">Site 04 Greenfield</option>
-            <option value="Pacific Yard">Pacific Yard</option>
-            <option value="Verdant HQ">Verdant HQ</option>
-            <option value="Depot">Central Depot</option>
-            <option value="North Nursery">North Nursery Lot</option>
           </select>
 
-          <select class="filter-select" id="maintFilter" onchange="filterTable()">
+          <select class="filter-select" id="maintFilter">
             <option value="all">All Maintenance</option>
             <option value="Up to Date">Up to Date</option>
             <option value="Service Due">Service Due</option>
             <option value="Maintenance Logged">Maintenance Logged</option>
           </select>
 
-          <button class="pill-btn pill-btn-light" style="padding: 8px 16px; font-size: 12.5px;" onclick="exportCSV()">
+          <button type="button" class="pill-btn pill-btn-light" id="exportCsvBtn" style="padding: 8px 16px; font-size: 12.5px;">
             <span>📥 Export CSV</span>
           </button>
         </div>
@@ -365,12 +360,12 @@
       <!-- FILTERS BAR CHIPS -->
       <div class="filters-row">
         <span style="font-size: 12px; font-weight: 700; color: var(--text-tertiary); text-transform: uppercase;">Status Filter:</span>
-        <div class="filter-chip active" onclick="setFilterStatus('all', this)">All (248)</div>
-        <div class="filter-chip" onclick="setFilterStatus('available', this)">Available</div>
-        <div class="filter-chip" onclick="setFilterStatus('checked out', this)">Checked Out</div>
-        <div class="filter-chip" onclick="setFilterStatus('maintenance', this)">Maintenance</div>
-        <div class="filter-chip" onclick="setFilterStatus('retired', this)">Retired</div>
-        <div class="filter-chip" onclick="setFilterStatus('alert', this)">Alert</div>
+        <div class="filter-chip active" data-status-filter="all">All (0)</div>
+        <div class="filter-chip" data-status-filter="AVAILABLE">Available</div>
+        <div class="filter-chip" data-status-filter="ASSIGNED">Checked Out</div>
+        <div class="filter-chip" data-status-filter="IN_MAINTENANCE">Maintenance</div>
+        <div class="filter-chip" data-status-filter="RETIRED">Retired</div>
+        <div class="filter-chip" data-status-filter="MISSING">Missing</div>
       </div>
 
       <!-- DENSE SAAS DATA TABLE -->
@@ -379,7 +374,7 @@
           <thead>
             <tr>
               <th style="width: 40px; text-align: center;">
-                <input type="checkbox" id="selectAllCheckbox" onchange="toggleSelectAll(this)" style="cursor: pointer;">
+                <input type="checkbox" id="selectAllCheckbox" style="cursor: pointer;">
               </th>
               <th>Asset</th>
               <th>Asset ID</th>
@@ -410,8 +405,8 @@
 <!-- FLOATING BULK ACTIONS BAR -->
 <div class="bulk-bar" id="bulkActionsBar">
   <span style="font-weight: 700; font-size: 13.5px;"><span id="selectedCount">0</span> Assets Selected</span>
-  <button class="pill-btn pill-btn-light" style="padding: 6px 14px; font-size: 12px;" onclick="exportCSV()">Export All CSV</button>
-  <button style="background:none; border:none; color:#FFF; font-size:12px; text-decoration:underline; cursor:pointer;" onclick="clearSelection()">Deselect</button>
+  <button type="button" class="pill-btn pill-btn-light" id="bulkExportBtn" style="padding: 6px 14px; font-size: 12px;">Export All CSV</button>
+  <button type="button" id="clearSelectionBtn" style="background:none; border:none; color:#FFF; font-size:12px; text-decoration:underline; cursor:pointer;">Deselect</button>
 </div>
 
 <!-- SLIDE-OVER ASSET CREATION/EDIT DRAWER -->
@@ -426,10 +421,10 @@
             <p style="font-size: 12px; color: var(--text-secondary);">Enter equipment telemetry and assignment details.</p>
           </div>
         </div>
-        <button onclick="closeAddDrawer()" style="border:none; background:none; font-size:22px; cursor:pointer;">✕</button>
+        <button type="button" data-close-drawer style="border:none; background:none; font-size:22px; cursor:pointer;">✕</button>
       </div>
 
-      <form id="assetCreationForm" onsubmit="handleFormSubmit(event)">
+      <form id="assetCreationForm">
         <input type="hidden" id="editingAssetId">
         
         <!-- SECTION 1: BASIC INFO -->
@@ -514,7 +509,7 @@
           <button type="submit" class="pill-btn pill-btn-emerald" id="saveAssetBtn" style="flex: 1; justify-content: center;">
             Save &amp; Register Asset
           </button>
-          <button type="button" class="pill-btn pill-btn-light" onclick="closeAddDrawer()">
+          <button type="button" class="pill-btn pill-btn-light" data-close-drawer>
             Cancel
           </button>
         </div>
@@ -523,436 +518,8 @@
   </div>
 </div>
 
-<script>
-  let allAssets = [];
-  let assetTypes = [];
-  let allZones = [];
-  let currentStatusFilter = 'all';
-  let currentFieldWorkerScope = 'current';
-
-  function switchFieldWorkerScope(scope) {
-    currentFieldWorkerScope = scope;
-    const btnCurrent = document.getElementById('scopeBtnCurrent');
-    const btnHistory = document.getElementById('scopeBtnHistory');
-    if (scope === 'current') {
-      if (btnCurrent) btnCurrent.classList.add('active');
-      if (btnHistory) btnHistory.classList.remove('active');
-      document.getElementById('pageTitle').textContent = 'My Assigned Assets';
-      document.getElementById('pageSubtitle').textContent = 'Viewing equipment currently active and assigned to your account.';
-    } else {
-      if (btnCurrent) btnCurrent.classList.remove('active');
-      if (btnHistory) btnHistory.classList.add('active');
-      document.getElementById('pageTitle').textContent = 'My Asset History';
-      document.getElementById('pageSubtitle').textContent = 'Viewing your personal past assignments and returned equipment records (Read-Only).';
-    }
-    loadAssets();
-  }
-
-  function checkRolePermissions() {
-    const isFieldWorker = window.currentUser && (window.currentUser.role_name === 'FIELD WORKER' || window.currentUser.role === 'FIELD WORKER');
-    const canManage = window.currentUser && (window.currentUser.role_name === 'ADMIN' || window.currentUser.role_name === 'OPERATIONS MANAGER');
-    const appBtn = document.getElementById('appAddAssetBtn');
-    const pageBtn = document.getElementById('pageAddAssetBtn');
-    if (appBtn) appBtn.style.display = canManage ? '' : 'none';
-    if (pageBtn) pageBtn.style.display = canManage ? '' : 'none';
-
-    const fwTabs = document.getElementById('fieldWorkerTabs');
-    if (fwTabs) {
-      fwTabs.style.display = isFieldWorker ? 'block' : 'none';
-    }
-
-    if (isFieldWorker) {
-      document.getElementById('pageTitle').textContent = currentFieldWorkerScope === 'history' ? 'My Asset History' : 'My Assigned Assets';
-      document.getElementById('pageSubtitle').textContent = currentFieldWorkerScope === 'history' 
-        ? 'Viewing your personal past assignments and returned equipment records (Read-Only).' 
-        : 'Viewing equipment currently active and assigned to your account.';
-      const statusFiltersRow = document.querySelector('.filters-row');
-      if (statusFiltersRow) statusFiltersRow.style.display = 'none';
-      const bulkBar = document.getElementById('bulkActionsBar');
-      if (bulkBar) bulkBar.style.display = 'none';
-    }
-  }
-
-  window.addEventListener('shell-ready', async () => {
-    checkRolePermissions();
-    await Promise.all([loadAssetTypes(), loadZones()]);
-    await loadAssets();
-  });
-
-  async function loadAssetTypes() {
-    const catSelect = document.getElementById('inputCategory');
-    try {
-      const res = await fetch('/api/v1/assets/types');
-      if (res.ok) {
-        const data = await res.json();
-        assetTypes = Array.isArray(data) ? data : [];
-        if (assetTypes.length === 0) {
-          catSelect.innerHTML = '<option value="">No categories configured</option>';
-        } else {
-          catSelect.innerHTML = assetTypes.map(t => `<option value="${t.id}">${escapeHtml(t.name)}</option>`).join('');
-        }
-      } else {
-        catSelect.innerHTML = '<option value="">Failed to load categories</option>';
-      }
-    } catch (err) {
-      console.error('Failed to load asset types:', err);
-      catSelect.innerHTML = '<option value="">Error connecting to server</option>';
-    }
-  }
-
-  async function loadZones() {
-    const locSelect = document.getElementById('inputLocation');
-    const locFilter = document.getElementById('locationFilter');
-    try {
-      const res = await fetch('/api/v1/zones');
-      if (res.ok) {
-        const data = await res.json();
-        allZones = Array.isArray(data) ? data : [];
-        locSelect.innerHTML = '<option value="">— Unassigned —</option>' + 
-          allZones.map(z => `<option value="${z.id}">${escapeHtml(z.name)}${z.location_name ? ` (${escapeHtml(z.location_name)})` : ''}</option>`).join('');
-
-        if (locFilter) {
-          locFilter.innerHTML = '<option value="all">All Locations</option>' + 
-            allZones.map(z => `<option value="${escapeHtml(z.name)}">${escapeHtml(z.name)}</option>`).join('');
-        }
-      } else {
-        locSelect.innerHTML = '<option value="">— Unassigned —</option>';
-      }
-    } catch (err) {
-      console.error('Failed to load zones:', err);
-      locSelect.innerHTML = '<option value="">— Unassigned —</option>';
-    }
-  }
-
-  async function loadAssets() {
-    try {
-      const isFieldWorker = window.currentUser && (window.currentUser.role_name === 'FIELD WORKER' || window.currentUser.role === 'FIELD WORKER');
-      let url = '/api/v1/assets';
-      if (isFieldWorker) {
-        url = `/api/v1/assets?scope=${currentFieldWorkerScope}`;
-      }
-      const response = await fetch(url);
-      if (response.ok) {
-        const data = await response.json();
-        allAssets = Array.isArray(data) ? data : [];
-        renderAssetsTable(allAssets);
-        if (!isFieldWorker) {
-          updateStatusFilterCounts();
-        }
-      } else {
-        document.getElementById('tableBody').innerHTML = '<tr><td colspan="9" style="text-align: center; color: var(--rose-crimson); padding: 24px;">Failed to load assets from server.</td></tr>';
-      }
-    } catch (error) {
-      console.error('Error fetching assets:', error);
-      document.getElementById('tableBody').innerHTML = '<tr><td colspan="9" style="text-align: center; color: var(--rose-crimson); padding: 24px;">Error connecting to API.</td></tr>';
-    }
-  }
-
-  function renderAssetsTable(assets) {
-    const tableBody = document.getElementById('tableBody');
-    tableBody.innerHTML = '';
-    const isFieldWorker = window.currentUser && (window.currentUser.role_name === 'FIELD WORKER' || window.currentUser.role === 'FIELD WORKER');
-    
-    if (!assets || assets.length === 0) {
-      let emptyMsg = 'No assets found matching the criteria. Click "+ Add Asset" to register one.';
-      if (isFieldWorker) {
-        emptyMsg = currentFieldWorkerScope === 'history' 
-          ? 'No past asset history or returned equipment found on your account.' 
-          : 'No equipment currently assigned to your account.';
-      } else if (window.currentUser?.role_name === 'SITE / CREW SUPERVISOR') {
-        emptyMsg = 'No assets currently registered or stationed in your authorized site zones.';
-      } else if (window.currentUser?.role_name === 'MAINTENANCE STAFF') {
-        emptyMsg = 'No assets currently assigned to maintenance queue.';
-      }
-      tableBody.innerHTML = `<tr><td colspan="9" style="text-align: center; padding: 40px; color: var(--text-tertiary);">${escapeHtml(emptyMsg)}</td></tr>`;
-      document.getElementById('paginationSummary').innerHTML = isFieldWorker 
-        ? `Showing <strong>0</strong> assigned items` 
-        : 'Showing <strong>0</strong> registered assets';
-      return;
-    }
-
-    const statusBadgeClass = {
-      'AVAILABLE': 'pill-ok',
-      'ASSIGNED': 'pill-neutral',
-      'IN_MAINTENANCE': 'pill-attn',
-      'RETIRED': 'pill-neutral',
-      'MISSING': 'pill-alert'
-    };
-
-    assets.forEach((asset, idx) => {
-      const row = document.createElement('tr');
-      row.dataset.id = asset.id;
-      row.dataset.status = (asset.status || 'AVAILABLE').toUpperCase();
-      row.dataset.location = asset.zone_name || 'Unassigned';
-      const badgeClass = statusBadgeClass[asset.status] || 'pill-neutral';
-
-      const firstCell = isFieldWorker 
-        ? `<td style="text-align: center; color: var(--text-tertiary); font-size: 11px;">${idx + 1}</td>`
-        : `<td style="text-align: center;"><input type="checkbox" class="row-checkbox" value="${asset.id}" onchange="updateBulkBar()"></td>`;
-
-      let statusCellHtml = `<span class="pill-badge ${badgeClass}">${asset.status || 'AVAILABLE'}</span>`;
-      if (isFieldWorker && currentFieldWorkerScope === 'history') {
-        statusCellHtml = `<span class="pill-badge pill-neutral">Past (Read-Only)</span>`;
-      }
-
-      let actionsCellHtml = `
-        <div class="dropdown-wrapper">
-          <button class="action-menu-btn" onclick="toggleDropdown(this)">•••</button>
-          <div class="dropdown-menu">
-            <div class="dropdown-item" onclick="viewAssetDetails(${asset.id})">👁️ View Details</div>
-            <div class="dropdown-item" onclick="openEditDrawer(${asset.id})">✏️ Edit Asset</div>
-            <div class="dropdown-item" onclick="archiveAsset(${asset.id}, '${escapeHtml(asset.name)}')">🗑️ Archive Asset</div>
-          </div>
-        </div>
-      `;
-      if (isFieldWorker) {
-        actionsCellHtml = `<button class="pill-btn pill-btn-light" style="padding: 4px 10px; font-size: 11.5px;" onclick="viewAssetDetails(${asset.id})">View</button>`;
-      }
-
-      row.innerHTML = `
-        ${firstCell}
-        <td>
-          <div style="display: flex; align-items: center; gap: 12px; cursor: pointer;" onclick="viewAssetDetails(${asset.id})">
-            <div class="asset-icon-box">📦</div>
-            <div>
-              <div style="font-weight: 700; font-size: 13.5px; color: var(--text-primary);"><strong style="font-weight:700;">${escapeHtml(asset.name)}</strong></div>
-              <div style="font-size: 11.5px; color: var(--text-secondary);">${escapeHtml(asset.type_name || 'General')}</div>
-            </div>
-          </div>
-        </td>
-        <td><span class="mono" style="font-weight: 700; color: var(--emerald-deep); cursor: pointer;" onclick="viewAssetDetails(${asset.id})">${escapeHtml(asset.tag_id)}</span></td>
-        <td>${escapeHtml(asset.type_name || '—')}</td>
-        <td>${escapeHtml(asset.zone_name || '—')}</td>
-        <td>${asset.assigned_employee ? escapeHtml(asset.assigned_employee) : '<span style="color:var(--text-tertiary);">—</span>'}</td>
-        <td>
-          <div>${asset.updated_at ? new Date(asset.updated_at).toLocaleDateString() : (asset.created_at ? new Date(asset.created_at).toLocaleDateString() : '—')}</div>
-          <div style="font-size: 11px; color: var(--text-tertiary);">${asset.condition || 'Operational'}</div>
-        </td>
-        <td>${statusCellHtml}</td>
-        <td style="text-align: center;">
-          ${actionsCellHtml}
-        </td>
-      `;
-      tableBody.appendChild(row);
-    });
-
-    document.getElementById('paginationSummary').innerHTML = isFieldWorker 
-      ? `Showing <strong>${assets.length}</strong> items in personal record`
-      : `Showing <strong>${assets.length}</strong> of <strong>${allAssets.length}</strong> registered assets`;
-  }
-
-  function updateStatusFilterCounts() {
-    const total = allAssets.length;
-    const filterRow = document.querySelector('.filters-row');
-    if (!filterRow) return;
-
-    filterRow.innerHTML = `
-      <span style="font-size: 12px; font-weight: 700; color: var(--text-tertiary); text-transform: uppercase;">Status Filter:</span>
-      <div class="filter-chip ${currentStatusFilter === 'all' ? 'active' : ''}" onclick="setFilterStatus('all', this)">All (${total})</div>
-      <div class="filter-chip ${currentStatusFilter === 'AVAILABLE' ? 'active' : ''}" onclick="setFilterStatus('AVAILABLE', this)">Available (${allAssets.filter(a => a.status === 'AVAILABLE').length})</div>
-      <div class="filter-chip ${currentStatusFilter === 'ASSIGNED' ? 'active' : ''}" onclick="setFilterStatus('ASSIGNED', this)">Assigned (${allAssets.filter(a => a.status === 'ASSIGNED').length})</div>
-      <div class="filter-chip ${currentStatusFilter === 'IN_MAINTENANCE' ? 'active' : ''}" onclick="setFilterStatus('IN_MAINTENANCE', this)">Maintenance (${allAssets.filter(a => a.status === 'IN_MAINTENANCE').length})</div>
-      <div class="filter-chip ${currentStatusFilter === 'RETIRED' ? 'active' : ''}" onclick="setFilterStatus('RETIRED', this)">Retired (${allAssets.filter(a => a.status === 'RETIRED').length})</div>
-      <div class="filter-chip ${currentStatusFilter === 'MISSING' ? 'active' : ''}" onclick="setFilterStatus('MISSING', this)">Missing (${allAssets.filter(a => a.status === 'MISSING').length})</div>
-    `;
-  }
-
-  function viewAssetDetails(id) {
-    window.location.href = `asset-details.html?id=${id}`;
-  }
-
-  function openAddDrawer() {
-    document.getElementById('editingAssetId').value = '';
-    document.getElementById('drawerTitle').textContent = 'Register New Asset Unit';
-    document.getElementById('saveAssetBtn').textContent = 'Save & Register Asset';
-    document.getElementById('assetCreationForm').reset();
-    document.getElementById('inputTag').value = 'AST-' + Math.floor(1000 + Math.random() * 9000);
-    document.getElementById('addAssetDrawer').classList.add('open');
-  }
-
-  function openEditDrawer(id) {
-    const asset = allAssets.find(a => a.id === id);
-    if (!asset) return;
-    document.getElementById('editingAssetId').value = asset.id;
-    document.getElementById('drawerTitle').textContent = `Edit Asset (${asset.tag_id})`;
-    document.getElementById('saveAssetBtn').textContent = 'Update Asset Details';
-    document.getElementById('inputName').value = asset.name || '';
-    document.getElementById('inputTag').value = asset.tag_id || '';
-    document.getElementById('inputCategory').value = asset.asset_type_id || '';
-    document.getElementById('inputSerial').value = asset.serial_number || '';
-    document.getElementById('inputLocation').value = asset.zone_id || '';
-    document.getElementById('inputStatus').value = asset.status || 'AVAILABLE';
-    document.getElementById('inputCondition').value = asset.condition || 'GOOD';
-    document.getElementById('inputNotes').value = asset.notes || '';
-    document.getElementById('addAssetDrawer').classList.add('open');
-  }
-
-  function closeAddDrawer() {
-    document.getElementById('addAssetDrawer').classList.remove('open');
-  }
-
-  async function handleFormSubmit(e) {
-    e.preventDefault();
-    const editingId = document.getElementById('editingAssetId').value;
-    const catVal = document.getElementById('inputCategory').value;
-    const payload = {
-      name: document.getElementById('inputName').value.trim(),
-      asset_type_id: catVal ? Number(catVal) : null,
-      tag_id: document.getElementById('inputTag').value.trim(),
-      serial_number: document.getElementById('inputSerial').value.trim(),
-      zone_id: document.getElementById('inputLocation').value ? Number(document.getElementById('inputLocation').value) : null,
-      status: document.getElementById('inputStatus').value,
-      condition: document.getElementById('inputCondition').value,
-      notes: document.getElementById('inputNotes').value.trim()
-    };
-
-    if (!payload.name) {
-      window.showToast?.('Please enter an equipment name', 'error');
-      return;
-    }
-    if (!payload.asset_type_id || isNaN(payload.asset_type_id)) {
-      window.showToast?.('Please select an asset Category / Type', 'error');
-      return;
-    }
-
-    try {
-      const url = editingId ? `/api/v1/assets/${editingId}` : '/api/v1/assets';
-      const method = editingId ? 'PATCH' : 'POST';
-      const res = await fetch(url, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-
-      if (!res.ok) {
-        const err = await res.json();
-        window.showToast?.(err.error || 'Failed to save asset', 'error');
-        return;
-      }
-
-      window.showToast?.(editingId ? 'Asset updated successfully' : 'Asset registered successfully', 'success');
-      closeAddDrawer();
-      await loadAssets();
-    } catch (err) {
-      console.error('Error saving asset:', err);
-      window.showToast?.('Network error saving asset', 'error');
-    }
-  }
-
-  async function archiveAsset(id, name) {
-    if (!confirm(`Are you sure you want to archive asset "${name}"? Historical records will be safely preserved.`)) {
-      return;
-    }
-    try {
-      const res = await fetch(`/api/v1/assets/${id}`, { method: 'DELETE' });
-      if (res.ok) {
-        window.showToast?.(`Asset "${name}" archived`, 'success');
-        await loadAssets();
-      } else {
-        const err = await res.json();
-        window.showToast?.(err.error || 'Failed to archive asset', 'error');
-      }
-    } catch (err) {
-      console.error('Error archiving asset:', err);
-      window.showToast?.('Error archiving asset', 'error');
-    }
-  }
-
-  function setFilterStatus(status, chip) {
-    currentStatusFilter = status;
-    document.querySelectorAll('.filter-chip').forEach(c => c.classList.remove('active'));
-    if (chip) chip.classList.add('active');
-    filterTable();
-  }
-
-  function filterTable() {
-    const q = (document.getElementById('tableSearchInput')?.value || '').toLowerCase();
-    const loc = (document.getElementById('locationFilter')?.value || 'all').toLowerCase();
-
-    const filtered = allAssets.filter(asset => {
-      const text = `${asset.name} ${asset.tag_id} ${asset.serial_number || ''} ${asset.type_name || ''}`.toLowerCase();
-      const matchesSearch = !q || text.includes(q);
-      const matchesStatus = (currentStatusFilter === 'all' || asset.status === currentStatusFilter);
-      const matchesLoc = (loc === 'all' || (asset.zone_name || '').toLowerCase().includes(loc));
-      return matchesSearch && matchesStatus && matchesLoc;
-    });
-
-    renderAssetsTable(filtered);
-  }
-
-  function sortTable() {
-    const val = document.getElementById('sortSelect').value;
-    let sorted = [...allAssets];
-
-    if (val === 'name') {
-      sorted.sort((a, b) => a.name.localeCompare(b.name));
-    } else if (val === 'id') {
-      sorted.sort((a, b) => a.tag_id.localeCompare(b.tag_id));
-    } else {
-      sorted.sort((a, b) => new Date(b.updated_at || b.created_at) - new Date(a.updated_at || a.created_at));
-    }
-
-    allAssets = sorted;
-    filterTable();
-  }
-
-  function exportCSV() {
-    window.location.href = '/api/v1/reports/asset-register?format=csv';
-  }
-
-  function toggleSelectAll(master) {
-    const checkboxes = document.querySelectorAll('.row-checkbox');
-    checkboxes.forEach(cb => {
-      cb.checked = master.checked;
-      const row = cb.closest('tr');
-      if (master.checked) row.classList.add('selected');
-      else row.classList.remove('selected');
-    });
-    updateBulkBar();
-  }
-
-  function updateBulkBar() {
-    const checked = document.querySelectorAll('.row-checkbox:checked');
-    const bulkBar = document.getElementById('bulkActionsBar');
-    const countSpan = document.getElementById('selectedCount');
-    
-    checked.forEach(cb => cb.closest('tr')?.classList.add('selected'));
-    document.querySelectorAll('.row-checkbox:not(:checked)').forEach(cb => cb.closest('tr')?.classList.remove('selected'));
-
-    if (checked.length > 0) {
-      countSpan.textContent = checked.length;
-      bulkBar.classList.add('active');
-    } else {
-      bulkBar.classList.remove('active');
-    }
-  }
-
-  function clearSelection() {
-    document.querySelectorAll('.row-checkbox').forEach(cb => cb.checked = false);
-    const selectAll = document.getElementById('selectAllCheckbox');
-    if (selectAll) selectAll.checked = false;
-    updateBulkBar();
-  }
-
-  function toggleDropdown(btn) {
-    document.querySelectorAll('.dropdown-menu').forEach(m => {
-      if (m !== btn.nextElementSibling) m.classList.remove('open');
-    });
-    btn.nextElementSibling.classList.toggle('open');
-  }
-
-  document.addEventListener('click', function(e) {
-    if (!e.target.classList.contains('action-menu-btn')) {
-      document.querySelectorAll('.dropdown-menu').forEach(m => m.classList.remove('open'));
-    }
-  });
-
-  function escapeHtml(str) {
-    if (!str) return '';
-    return String(str).replace(/[&<>'"]/g, 
-      tag => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[tag] || tag));
-  }
-</script>
+<script src="../js/core.js"></script>
+<script src="../js/pages/assets.js"></script>
 <script src="../js/shell.js"></script>
 </body>
 </html>

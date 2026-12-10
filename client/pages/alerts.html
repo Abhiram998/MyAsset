@@ -33,7 +33,7 @@
 
       <div class="app-search">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-        <input type="text" id="alertSearchInput" placeholder="Search system alerts..." onkeyup="filterAlerts()">
+        <input type="text" id="alertSearchInput" placeholder="Search system alerts...">
       </div>
 
       <div class="app-topbar-actions">
@@ -55,9 +55,9 @@
 
       <!-- TABS NAV -->
       <div class="tabs-nav">
-        <button class="tab-btn active" id="tabAll" onclick="setTab('all', this)">All Alerts (<span id="allCount">0</span>)</button>
-        <button class="tab-btn" id="tabUnresolved" onclick="setTab('unresolved', this)">Unresolved (<span id="unresolvedCount">0</span>)</button>
-        <button class="tab-btn" id="tabResolved" onclick="setTab('resolved', this)">Resolved (<span id="resolvedCount">0</span>)</button>
+        <button type="button" class="tab-btn active" id="tabAll" data-tab="all">All Alerts (<span id="allCount">0</span>)</button>
+        <button type="button" class="tab-btn" id="tabUnresolved" data-tab="unresolved">Unresolved (<span id="unresolvedCount">0</span>)</button>
+        <button type="button" class="tab-btn" id="tabResolved" data-tab="resolved">Resolved (<span id="resolvedCount">0</span>)</button>
       </div>
 
       <!-- ALERTS LIST -->
@@ -68,133 +68,8 @@
   </div>
 </div>
 
-<script>
-  let allAlerts = [];
-  let currentTab = 'all';
-
-  async function loadAlerts() {
-    try {
-      const [alertsRes, statsRes] = await Promise.all([
-        fetch('/api/v1/alerts'),
-        fetch('/api/v1/alerts/stats')
-      ]);
-
-      if (statsRes.ok) {
-        const stats = await statsRes.json();
-        document.getElementById('allCount').textContent = stats.total || 0;
-        document.getElementById('unresolvedCount').textContent = stats.unresolved || 0;
-        document.getElementById('resolvedCount').textContent = stats.resolved || 0;
-      }
-
-      if (alertsRes.ok) {
-        const raw = await alertsRes.json();
-        allAlerts = Array.isArray(raw) ? raw : (raw && Array.isArray(raw.data) ? raw.data : []);
-        renderAlerts();
-      } else {
-        document.getElementById('alertsContainer').innerHTML = '<div style="text-align: center; color: var(--rose-crimson); padding: 20px;">Failed to load alerts</div>';
-      }
-    } catch (e) {
-      console.error(e);
-      document.getElementById('alertsContainer').innerHTML = '<div style="text-align: center; color: var(--rose-crimson); padding: 20px;">Error connecting to database</div>';
-    }
-  }
-
-  function setTab(tab, btn) {
-    currentTab = tab;
-    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-    renderAlerts();
-  }
-
-  function filterAlerts() {
-    renderAlerts();
-  }
-
-  function renderAlerts() {
-    const q = (document.getElementById('alertSearchInput')?.value || '').toLowerCase();
-    const container = document.getElementById('alertsContainer');
-
-    const filtered = allAlerts.filter(a => {
-      const isResolved = a.status === 'RESOLVED';
-      const matchesTab = (currentTab === 'all') || 
-        (currentTab === 'unresolved' && !isResolved) || 
-        (currentTab === 'resolved' && isResolved);
-
-      const text = `${a.message || ''} ${a.severity || ''} ${a.asset_name || ''} ${a.tag_id || ''}`.toLowerCase();
-      const matchesSearch = !q || text.includes(q);
-
-      return matchesTab && matchesSearch;
-    });
-
-    if (filtered.length === 0) {
-      container.innerHTML = '<div class="neu-panel" style="text-align: center; padding: 40px; color: var(--text-tertiary);">No alerts found for this filter. All operational systems normal.</div>';
-      return;
-    }
-
-    container.innerHTML = filtered.map(a => {
-      const isResolved = a.status === 'RESOLVED';
-      const severity = (a.severity || 'INFO').toUpperCase();
-      const isHigh = severity === 'HIGH' || severity === 'CRITICAL';
-      const isMed = severity === 'MEDIUM' || severity === 'WARNING';
-      
-      const borderColor = isResolved ? 'var(--status-ok-text)' : (isHigh ? 'var(--status-alert-text)' : (isMed ? 'var(--status-attn-text)' : 'var(--text-tertiary)'));
-      const badgeClass = isResolved ? 'pill-ok' : (isHigh ? 'pill-alert' : (isMed ? 'pill-attn' : 'pill-neutral'));
-
-      return `
-        <div class="alert-card" style="border-left: 5px solid ${borderColor};">
-          <div>
-            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 4px; flex-wrap: wrap;">
-              <span class="pill-badge ${badgeClass}">${severity}</span>
-              <strong style="font-size: 15px; color: ${isResolved ? 'var(--text-primary)' : borderColor};">${escapeHtml(a.message)}</strong>
-              <span class="mono" style="font-size: 11.5px; color: var(--text-tertiary);">${new Date(a.created_at).toLocaleString()}</span>
-            </div>
-            ${a.asset_name ? `
-              <div style="font-size: 13px; color: var(--text-primary); font-weight: 600; margin-top: 4px;">
-                Asset: ${escapeHtml(a.asset_name)} <span class="mono" style="color:var(--emerald-deep); font-size:12px;">(${escapeHtml(a.tag_id || '')})</span>
-              </div>
-            ` : ''}
-            <div style="font-size: 12px; color: var(--text-secondary); margin-top: 2px;">Status: <strong>${a.status}</strong></div>
-          </div>
-          <div style="display: flex; gap: 8px;">
-            ${!isResolved ? `
-              <button class="pill-btn pill-btn-emerald" style="padding: 6px 14px; font-size: 12px;" onclick="resolveAlert(${a.id})">Mark Resolved</button>
-            ` : `<span class="pill-badge pill-ok">Resolved</span>`}
-            ${a.related_entity_id ? `
-              <button class="pill-btn pill-btn-light" style="padding: 6px 14px; font-size: 12px;" onclick="window.location.href='asset-details.html?id=${a.related_entity_id}'">View Asset</button>
-            ` : ''}
-          </div>
-        </div>
-      `;
-    }).join('');
-  }
-
-  async function resolveAlert(id) {
-    try {
-      const res = await fetch(`/api/v1/alerts/${id}/resolve`, {
-        method: 'PATCH'
-      });
-
-      if (res.ok) {
-        window.showToast?.('Alert marked as resolved', 'success');
-        await loadAlerts();
-      } else {
-        const err = await res.json();
-        window.showToast?.(err.error || 'Failed to resolve alert', 'error');
-      }
-    } catch (e) {
-      console.error(e);
-      window.showToast?.('Error resolving alert', 'error');
-    }
-  }
-
-  function escapeHtml(str) {
-    if (!str) return '';
-    return String(str).replace(/[&<>'"]/g, 
-      tag => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[tag] || tag));
-  }
-
-  window.addEventListener('shell-ready', loadAlerts);
-</script>
+<script src="../js/core.js"></script>
+<script src="../js/pages/alerts.js"></script>
 <script src="../js/shell.js"></script>
 </body>
 </html>
