@@ -1,0 +1,28 @@
+# MyAsset V2.0 — Security Requirements & Remediation Plan
+
+---
+
+## 1. Known Baseline Security Findings (Verified in Phase 0 / 0.5)
+
+| ID | Severity | Vulnerability & Verified Location | Target Fix Phase |
+|---|---|---|---|
+| **SEC-01** | **Critical** | **Hardcoded JWT Fallback Secret:** `process.env.COOKIE_SECRET \|\| 'fallback_secret'` in `server/middleware/auth.js` and `server/services/auth.service.js`. | Phase 1 |
+| **SEC-02** | **Critical** | **Client Identity / Tenant Spoofing (`...req.body`):** Spreading `req.body` after `organization_id` / `created_by_id` / `employee_id` in `asset.controller.js`, `task.controller.js`, and `activity.controller.js`. | Phase 1 |
+| **SEC-03** | **Critical** | **Cross-Tenant & Scope IDORs:** `TaskController.toggleChecklistItem` (no org/task check), `MaintenanceRepository.getRequestById` (no `organization_id` check), missing ownership validation for referenced foreign keys (`zone_id`, `asset_type_id`, `asset_id`, `location_id`), unblocked `AssignmentController.returnAsset` for `MAINTENANCE STAFF`, missing Supervisor scoping on alerts/employees/reports, and `FIELD WORKER` able to transition tasks `VERIFICATION -> COMPLETED`. | Phase 1 |
+| **SEC-04** | **High** | **Permissive Production CORS:** `origin: true` with `credentials: true` in `server/server.js` when `ALLOWED_ORIGIN` is unset in production. | Phase 1 |
+| **SEC-05** | **High** | **No Session Revocation or Account Deactivation:** `users` lacks `is_active` and `token_version`; role changes or deactivated users retain valid 8h JWTs. | Phase 1 |
+| **SEC-06** | **High** | **Systemic CSP Breakage & XSS Risks:** Helmet CSP blocks inline `script-src-attr 'none'` (breaking existing UI buttons), while `admin.html` (`escapeHtml` undefined + unescaped renders), `activity.html`, `locations.html`, `assignments.html`, `assets.html`, `field.html`, and `maintenance.html` mix unescaped/inline JS interpolation. | Phase 1 |
+| **SEC-07** | **Medium** | **Missing CSRF Protection, Error Leakage & CSV Injection:** State-changing cookie routes lack CSRF tokens; `server.js` leaks DB `err.message` in prod and controllers expose `error.message`; CSV exports lack formula-prefix neutralization (`=`, `+`, `-`, `@`). | Phase 1 |
+| **SEC-08** | **Medium** | **Password Policy & Bcrypt 72-Byte Limit:** Current minimum is 6 characters; bcrypt silently truncates inputs >72 bytes unless handled (e.g., SHA-256 pre-hash or explicit byte-length validation/handling). | Phase 1 |
+| **SEC-09** | **Medium** | **Concurrency & Transaction Safety:** `AssignmentRepository.checkout` checks availability outside the transaction; SQLite async `BEGIN`/`COMMIT` can interleave across concurrent requests. | Phase 1 |
+| **SEC-10** | **Low** | **Production Dependency Advisories (`npm audit --omit=dev`):** 1 high (`body-parser` GHSA-27r3-jxmh-p828) and 2 moderate (`ip-address` GHSA-rxp7-6hxx-x8q5, `qs` GHSA-6pq8-jhm2-2vcw) advisories in transitive packages. | Phase 1 |
+
+---
+
+## 2. Mandatory V2.0 Security Controls
+1. **Authentication & Secrets:** Fail fast on missing `COOKIE_SECRET` in production; 12+ character password minimum for newly created/changed passwords (preserving existing accounts smoothly); safe support for long passphrases (SHA-256 pre-hash before bcrypt or documented handling without silent truncation); brute-force rate limiting per IP + account.
+2. **Session & Account Lifecycle:** Check `users.is_active` and `users.token_version` during `authenticate` (or short-lived cache invalidated on change) so deactivation or role change revokes active sessions immediately.
+3. **Cookies, CORS & CSRF:** `httpOnly`, `sameSite: 'strict'` (or `'lax'` if needed with CSRF token), `secure` in production; explicit `ALLOWED_ORIGIN` validation; double-submit or `X-CSRF-Token` validation on cookie-authenticated mutations.
+4. **CSP & XSS:** Remove all inline `onclick`/`onchange`/`onsubmit`/`onkeyup` attributes across HTML pages; use DOM event delegation and safe `textContent` / escaping; tighten Helmet CSP (`script-src 'self'`, `script-src-attr 'none'`).
+5. **Authorization Matrix & Negative Tests:** Every protected endpoint derives identity from `req.user`, validates org ownership of all referenced IDs, enforces deny-by-default role + scope policies, and has dedicated negative/cross-tenant regression tests.
+6. **File Uploads & Gateways (Phases 5 & 8):** Strict MIME/magic-byte validation, size caps, randomized storage keys, private access URLs; independent per-gateway hashed API tokens with zero admin privileges.
