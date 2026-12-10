@@ -1,0 +1,32 @@
+# MyAsset V2.0 — Database Schema Reference (Phase 1)
+
+> **Dialects:** SQLite (`server/db/migrations/*.sql`) and PostgreSQL (`server/db/migrations_pg/*.sql`).
+> **Status:** SQLite migrations 001–004 verified via automated tests. PostgreSQL migrations 001–003 statically parity-checked; live PostgreSQL execution pending isolated PG test DB.
+
+---
+
+## Migration Sequence
+
+| SQLite Migration | PostgreSQL Migration | Scope |
+|---|---|---|
+| `001_initial_schema.sql` | `001_postgres_schema.sql` | Core tables (`organizations`, `roles`, `users`, `employees`, `employee_zones`, `locations`, `zones`, `asset_types`, `asset_custom_fields`, `assets`, `asset_custom_values`, `assignments`, `tasks`, `task_checklists`, `maintenance_schedules`, `maintenance_records`, `maintenance_requests`, `alerts`, `activity`, `gps_logs`, `settings`, `rfid_devices`). |
+| `002_schema_enhancements.sql` | Included in `001_postgres_schema.sql` | Enhancements & indexes on V1 tables. |
+| `003_phase1_auth_and_roles.sql` | `002_phase1_auth_and_roles.sql` | Idempotent 5-role seed (`ADMIN`, `OPERATIONS MANAGER`, `SITE / CREW SUPERVISOR`, `MAINTENANCE STAFF`, `FIELD WORKER`); `users.is_active`, `users.token_version`, `users.updated_at`, `idx_users_org_active`. |
+| `004_phase1_audit_and_config.sql` | `003_phase1_audit_and_config.sql` | `audit_logs` + append-only triggers (`trg_audit_logs_no_update`, `trg_audit_logs_no_delete`); `organization_configs`; `location_types`; `work_types`. |
+
+---
+
+## Phase 1 Added Tables & Columns
+
+### `users` (Updated in Phase 1.1)
+- `is_active` (`BOOLEAN NOT NULL DEFAULT 1 / TRUE`) — Enables account deactivation without deleting historical records.
+- `token_version` (`INTEGER NOT NULL DEFAULT 1`) — Incremented on role change or deactivation to immediately revoke active JWT sessions.
+- `updated_at` (`DATETIME / TIMESTAMPTZ`)
+
+### `audit_logs` (Added in Phase 1.7)
+- `id` (PK), `organization_id` (FK -> `organizations`), `actor_user_id` (FK -> `users`, `ON DELETE SET NULL`), `actor_role`, `action`, `entity_type`, `entity_id`, `previous_state` (JSON text, sanitized), `new_state` (JSON text, sanitized), `reason`, `correlation_id`, `created_at`.
+- **Append-Only Protection:** Application layer exposes read-only `GET /api/v1/audit` (no `POST`/`PUT`/`PATCH`/`DELETE`). Database triggers abort `UPDATE` and `DELETE` on `audit_logs` in both SQLite and PostgreSQL.
+
+### `organization_configs`, `location_types`, `work_types` (Added in Phase 1.8)
+- `organization_configs`: `organization_id` (PK/FK), `industry_preset`, `terminology_json`, `modules_json`, `policies_json`, `updated_at`.
+- `location_types` & `work_types`: Per-organization configurable types with `UNIQUE(organization_id, name)` and `is_active`.
