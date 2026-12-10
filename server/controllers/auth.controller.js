@@ -1,6 +1,7 @@
 const authService = require('../services/auth.service');
 const userRepository = require('../repositories/user.repository');
 const { validateNewPassword } = require('../utils/password');
+const { issueCsrfToken, rotateCsrfToken, clearCsrfCookie } = require('../middleware/csrf');
 
 class AuthController {
     async login(req, res) {
@@ -19,8 +20,9 @@ class AuthController {
                 sameSite: 'strict',
                 maxAge: 8 * 60 * 60 * 1000 // 8 hours
             });
+            const csrfToken = rotateCsrfToken(res);
 
-            res.json({ message: 'Login successful', user });
+            res.json({ message: 'Login successful', user, csrfToken });
         } catch (error) {
             if (error.status === 403) {
                 return res.status(403).json({ error: error.message });
@@ -66,8 +68,9 @@ class AuthController {
                 sameSite: 'strict',
                 maxAge: 8 * 60 * 60 * 1000 // 8 hours
             });
+            const csrfToken = rotateCsrfToken(res);
 
-            res.status(201).json({ message: 'Company registered successfully', user });
+            res.status(201).json({ message: 'Company registered successfully', user, csrfToken });
         } catch (error) {
             console.error('Registration error:', error.message);
             if (error.message.includes('already exists') || error.code === '23505' || error.message.includes('UNIQUE constraint failed')) {
@@ -83,7 +86,13 @@ class AuthController {
             secure: process.env.NODE_ENV === 'production',
             sameSite: 'strict'
         });
+        clearCsrfCookie(res);
         res.json({ message: 'Logged out successfully' });
+    }
+
+    getCsrf(req, res) {
+        const csrfToken = issueCsrfToken(req, res);
+        res.json({ csrfToken });
     }
 
     async getSession(req, res) {
@@ -94,6 +103,7 @@ class AuthController {
         if (!freshUser) {
             return res.status(401).json({ error: 'User no longer exists' });
         }
+        const csrfToken = issueCsrfToken(req, res);
         res.json({
             user: {
                 id: freshUser.id,
@@ -103,8 +113,10 @@ class AuthController {
                 organization_id: freshUser.organization_id,
                 employee_id: freshUser.employee_id,
                 first_name: freshUser.first_name || '',
-                last_name: freshUser.last_name || ''
-            }
+                last_name: freshUser.last_name || '',
+                is_active: freshUser.is_active === true || freshUser.is_active === 1
+            },
+            csrfToken
         });
     }
 }

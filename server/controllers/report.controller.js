@@ -1,4 +1,5 @@
 const reportRepository = require('../repositories/report.repository');
+const { toSafeCsv } = require('../utils/csv');
 
 class ReportController {
     async getAssetRegister(req, res) {
@@ -73,16 +74,9 @@ class ReportController {
 
     handleExport(req, res, data, filename) {
         if (req.query.format === 'csv') {
-            if (!data || !data.length) {
-                res.header('Content-Type', 'text/csv');
-                res.attachment(`${filename}.csv`);
-                return res.send('');
-            }
-            const headers = Object.keys(data[0]).join(',');
-            const rows = data.map(row => Object.values(row).map(v => '"' + String(v || '').replace(/"/g, '""') + '"').join(',')).join('\n');
-            res.header('Content-Type', 'text/csv');
+            res.header('Content-Type', 'text/csv; charset=utf-8');
             res.attachment(`${filename}.csv`);
-            return res.send(`${headers}\n${rows}`);
+            return res.send(toSafeCsv(data));
         }
         res.json(data);
     }

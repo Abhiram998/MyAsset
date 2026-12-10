@@ -5,6 +5,8 @@ const cookieParser = require('cookie-parser');
 const cors = require('cors');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
+const { isOriginAllowed } = require('./config/cors.config');
+const { csrfProtection } = require('./middleware/csrf');
 
 dotenv.config({ path: path.join(__dirname, '../.env') });
 
@@ -50,8 +52,16 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 
 // Basic middleware
-app.use(express.json());
+app.use(express.json({ limit: '1mb' }));
 app.use(cookieParser());
+
+// Handle malformed JSON request bodies cleanly without leaking parser internals
+app.use((err, req, res, next) => {
+    if (err instanceof SyntaxError && err.status === 400 && 'body' in err) {
+        return res.status(400).json({ error: 'Invalid JSON request body' });
+    }
+    return next(err);
+});
 
 // HTTPS enforcement for production environments
 if (process.env.NODE_ENV === 'production') {
@@ -81,11 +91,23 @@ app.use(helmet({
     },
     crossOriginEmbedderPolicy: false
 }));
-const allowedOrigin = process.env.ALLOWED_ORIGIN || (process.env.NODE_ENV === 'production' ? true : 'http://localhost:3000');
-app.use(cors({
-    origin: allowedOrigin,
-    credentials: true
-}));
+app.use((req, res, next) => {
+    const origin = req.headers.origin;
+    if (origin && !isOriginAllowed(origin, req)) {
+        return res.status(403).json({ error: 'CORS origin not allowed' });
+    }
+    return cors({
+        origin: (reqOrigin, callback) => {
+            if (isOriginAllowed(reqOrigin, req)) {
+                return callback(null, true);
+            }
+            const err = new Error('CORS origin not allowed');
+            err.status = 403;
+            return callback(err);
+        },
+        credentials: true
+    })(req, res, next);
+});
 
 const limiter = rateLimit({
     windowMs: 15 * 60 * 1000, // 15 minutes
@@ -130,12 +152,16 @@ app.use('/api/v1', async (req, res, next) => {
         next();
     } catch (err) {
         console.error('[MyAsset] Database initialization error on request:', err.message);
+        const isDev = process.env.NODE_ENV !== 'production';
         return res.status(500).json({
-            error: 'Database initialization failed. Please verify PostgreSQL configuration.',
-            details: process.env.NODE_ENV === 'production' ? err.message : err.stack
+            error: 'Service temporarily unavailable',
+            ...(isDev ? { details: err.message } : {})
         });
     }
 });
+
+// Enforce Origin & double-submit CSRF token protection on cookie-authenticated mutations
+app.use('/api/v1', csrfProtection);
 
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/users', userRoutes);
@@ -165,11 +191,17 @@ app.use((req, res) => {
 
 // Global Error Handler
 app.use((err, req, res, next) => {
-    console.error('GLOBAL ERROR:', err);
+    console.error('GLOBAL ERROR:', err.message || err);
+    const status = err.status || 500;
     const isDev = process.env.NODE_ENV !== 'production';
-    res.status(err.status || 500).json({
-        error: 'Internal Server Error',
-        ...(isDev ? { details: err.message } : {})
+    if (status >= 500) {
+        return res.status(status).json({
+            error: 'Internal Server Error',
+            ...(isDev ? { details: err.message } : {})
+        });
+    }
+    return res.status(status).json({
+        error: err.message || 'Request failed'
     });
 });
 

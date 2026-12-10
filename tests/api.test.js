@@ -81,14 +81,43 @@ async function runTests() {
 
     const API_URL = 'http://localhost:3000/api/v1';
 
+    // Track CSRF tokens per session cookie so existing test calls exercise real CSRF protection
+    const csrfMap = new Map();
+    const rawFetch = globalThis.fetch;
+    globalThis.fetch = async (url, opts = {}) => {
+        const method = (opts.method || 'GET').toUpperCase();
+        if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method) && opts.headers) {
+            const cookieHeader = opts.headers.Cookie || opts.headers.cookie;
+            if (cookieHeader && !opts.headers['X-CSRF-Token'] && !opts.headers['x-csrf-token']) {
+                const tokenPart = cookieHeader.split(';')[0].trim();
+                const csrfVal = csrfMap.get(tokenPart);
+                if (csrfVal) {
+                    opts = {
+                        ...opts,
+                        headers: {
+                            ...opts.headers,
+                            'Cookie': `${tokenPart}; csrf_token=${csrfVal}`,
+                            'X-CSRF-Token': csrfVal
+                        }
+                    };
+                }
+            }
+        }
+        return rawFetch(url, opts);
+    };
+
     async function login(email) {
-        const res = await fetch(`${API_URL}/auth/login`, {
+        const res = await rawFetch(`${API_URL}/auth/login`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ email, password: 'password123' })
         });
         assert.strictEqual(res.status, 200, `Login failed for ${email}`);
-        return res.headers.get('set-cookie').split(';')[0];
+        const cookies = res.headers.getSetCookie();
+        const tokenPair = cookies.find(c => c.startsWith('token=')).split(';')[0];
+        const csrfPair = cookies.find(c => c.startsWith('csrf_token=')).split(';')[0];
+        csrfMap.set(tokenPair, csrfPair.split('=')[1]);
+        return tokenPair;
     }
 
     console.log("\\n--- 1. Testing Authentication (All 5 Roles) ---");

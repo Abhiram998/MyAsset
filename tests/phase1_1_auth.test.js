@@ -93,7 +93,11 @@ async function runPhase11Tests() {
             })
         });
         assert.strictEqual(regRes.status, 201, 'Fresh unseeded DB registration must succeed');
-        const adminCookie = regRes.headers.get('set-cookie').split(';')[0];
+        const regCookies = regRes.headers.getSetCookie();
+        const adminTokenCookie = regCookies.find(c => c.startsWith('token=')).split(';')[0];
+        const adminCsrfCookie = regCookies.find(c => c.startsWith('csrf_token=')).split(';')[0];
+        const adminCookie = `${adminTokenCookie}; ${adminCsrfCookie}`;
+        const adminCsrf = adminCsrfCookie.split('=')[1];
 
         // Failed duplicate registration must not create partial org
         const orgsBefore = db.prepare('SELECT COUNT(*) as c FROM organizations').get().c;
@@ -127,14 +131,14 @@ async function runPhase11Tests() {
 
         const selfDemote = await fetch(`${API}/users/${adminId}/role`, {
             method: 'PATCH',
-            headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+            headers: { 'Content-Type': 'application/json', Cookie: adminCookie, 'X-CSRF-Token': adminCsrf },
             body: JSON.stringify({ role_name: 'FIELD WORKER' })
         });
         assert.strictEqual(selfDemote.status, 400);
 
         const selfDeactivate = await fetch(`${API}/users/${adminId}/status`, {
             method: 'PATCH',
-            headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+            headers: { 'Content-Type': 'application/json', Cookie: adminCookie, 'X-CSRF-Token': adminCsrf },
             body: JSON.stringify({ is_active: false })
         });
         assert.strictEqual(selfDeactivate.status, 400);
@@ -142,7 +146,7 @@ async function runPhase11Tests() {
         // 6. Create worker, verify role-change session invalidation & deactivation
         const workerCreate = await fetch(`${API}/users`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+            headers: { 'Content-Type': 'application/json', Cookie: adminCookie, 'X-CSRF-Token': adminCsrf },
             body: JSON.stringify({
                 email: 'worker@fresh.test',
                 password: 'WorkerPass123!',
@@ -165,7 +169,7 @@ async function runPhase11Tests() {
         // Role change invalidates worker's existing session immediately
         const roleChange = await fetch(`${API}/users/${workerId}/role`, {
             method: 'PATCH',
-            headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+            headers: { 'Content-Type': 'application/json', Cookie: adminCookie, 'X-CSRF-Token': adminCsrf },
             body: JSON.stringify({ role_name: 'MAINTENANCE STAFF' })
         });
         assert.strictEqual(roleChange.status, 200);
@@ -187,7 +191,7 @@ async function runPhase11Tests() {
         // Deactivate worker -> existing session immediately rejected, login blocked
         const deactRes = await fetch(`${API}/users/${workerId}/status`, {
             method: 'PATCH',
-            headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+            headers: { 'Content-Type': 'application/json', Cookie: adminCookie, 'X-CSRF-Token': adminCsrf },
             body: JSON.stringify({ is_active: false })
         });
         assert.strictEqual(deactRes.status, 200);
