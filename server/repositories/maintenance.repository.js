@@ -154,14 +154,19 @@ class MaintenanceRepository {
         return requestId;
     }
 
-    async getRequestById(id) {
+    async getRequestById(id, orgId) {
         const db = connect();
-        return await db.prepare('SELECT * FROM maintenance_requests WHERE id = ?').get(id);
+        return await db.prepare(`
+            SELECT mr.*, a.organization_id
+            FROM maintenance_requests mr
+            JOIN assets a ON mr.asset_id = a.id
+            WHERE mr.id = ? AND a.organization_id = ?
+        `).get(id, orgId);
     }
 
-    async updateRequestStatus(id, status, notes, staff_id) {
+    async updateRequestStatus(id, orgId, status, notes, staff_id) {
         const db = connect();
-        const request = await this.getRequestById(id);
+        const request = await this.getRequestById(id, orgId);
         if (!request) return;
 
         const tx = db.transaction(async () => {
@@ -179,7 +184,7 @@ class MaintenanceRepository {
                 await db.prepare(`
                     INSERT INTO maintenance_records (asset_id, staff_id, request_id, notes)
                     VALUES (?, ?, ?, ?)
-                `).run(request.asset_id, staff_id || 1, id, notes || 'Completed service repair');
+                `).run(request.asset_id, staff_id, id, notes || 'Completed service repair');
 
                 const remainingRow = await db.prepare(`
                     SELECT COUNT(*) as count FROM maintenance_requests 
@@ -199,13 +204,16 @@ class MaintenanceRepository {
     async getStats(user) {
         const db = connect();
         const orgId = user.organization_id;
+        const isSup = user.role_name === 'SITE / CREW SUPERVISOR';
+        const supFilter = isSup ? ` AND a.zone_id IN (SELECT zone_id FROM employee_zones WHERE employee_id = ?)` : '';
+        const params = isSup ? [orgId, user.employee_id] : [orgId];
 
         const dueTodayRow = await db.prepare(`
             SELECT COUNT(*) as count
             FROM maintenance_schedules ms
             JOIN assets a ON ms.asset_id = a.id
-            WHERE a.organization_id = ? AND ms.status != 'COMPLETED' AND date(ms.due_date) = date('now')
-        `).get(orgId);
+            WHERE a.organization_id = ? AND ms.status != 'COMPLETED' AND date(ms.due_date) = date('now') ${supFilter}
+        `).get(...params);
         const dueToday = dueTodayRow?.count || 0;
 
         const upcomingRow = await db.prepare(`
@@ -213,32 +221,32 @@ class MaintenanceRepository {
             FROM maintenance_schedules ms
             JOIN assets a ON ms.asset_id = a.id
             WHERE a.organization_id = ? AND ms.status != 'COMPLETED' 
-              AND ms.due_date > datetime('now') AND ms.due_date <= datetime('now', '+7 days')
-        `).get(orgId);
+              AND ms.due_date > datetime('now') AND ms.due_date <= datetime('now', '+7 days') ${supFilter}
+        `).get(...params);
         const upcoming = upcomingRow?.count || 0;
 
         const overdueRow = await db.prepare(`
             SELECT COUNT(*) as count
             FROM maintenance_schedules ms
             JOIN assets a ON ms.asset_id = a.id
-            WHERE a.organization_id = ? AND ms.status != 'COMPLETED' AND ms.due_date < datetime('now')
-        `).get(orgId);
+            WHERE a.organization_id = ? AND ms.status != 'COMPLETED' AND ms.due_date < datetime('now') ${supFilter}
+        `).get(...params);
         const overdue = overdueRow?.count || 0;
 
         const inMaintenanceRow = await db.prepare(`
             SELECT COUNT(*) as count
-            FROM assets
-            WHERE organization_id = ? AND status = 'IN_MAINTENANCE'
-        `).get(orgId);
+            FROM assets a
+            WHERE a.organization_id = ? AND a.status = 'IN_MAINTENANCE' ${supFilter}
+        `).get(...params);
         const inMaintenance = inMaintenanceRow?.count || 0;
 
         const assetCounts = await db.prepare(`
             SELECT 
                 COUNT(*) as total,
-                SUM(CASE WHEN status IN ('AVAILABLE', 'ASSIGNED') THEN 1 ELSE 0 END) as healthy
-            FROM assets
-            WHERE organization_id = ? AND (status != 'ARCHIVED' OR status IS NULL)
-        `).get(orgId);
+                SUM(CASE WHEN a.status IN ('AVAILABLE', 'ASSIGNED') THEN 1 ELSE 0 END) as healthy
+            FROM assets a
+            WHERE a.organization_id = ? AND (a.status != 'ARCHIVED' OR a.status IS NULL) ${supFilter}
+        `).get(...params);
 
         const fleetHealth = (assetCounts && assetCounts.total > 0)
             ? Math.round((assetCounts.healthy / assetCounts.total) * 1000) / 10

@@ -115,6 +115,16 @@ class TaskRepository {
                 AND zone_id IN (SELECT zone_id FROM employee_zones WHERE employee_id = ?)
             `).get(task.assignee_id, user.employee_id);
             if (!inZone && !inCrew) return null;
+        } else if (user.role_name === 'MAINTENANCE STAFF') {
+            const inMaint = await db.prepare(`
+                SELECT 1 FROM assets a
+                WHERE a.id = ? AND (
+                    a.id IN (SELECT asset_id FROM maintenance_schedules)
+                    OR a.id IN (SELECT asset_id FROM maintenance_requests)
+                    OR a.status = 'IN_MAINTENANCE'
+                )
+            `).get(task.asset_id);
+            if (!inMaint) return null;
         }
 
         task.checklists = await db.prepare(`
@@ -128,13 +138,23 @@ class TaskRepository {
         return task;
     }
 
-    async updateStatus(taskId, status, timestampField) {
+    async updateStatus(taskId, orgId, status, timestampField) {
         const db = connect();
         let query = `UPDATE tasks SET status = ?`;
         if (timestampField === 'started_at') query += `, started_at = CURRENT_TIMESTAMP`;
         if (timestampField === 'completed_at') query += `, completed_at = CURRENT_TIMESTAMP`;
-        query += ` WHERE id = ?`;
-        await db.prepare(query).run(status, taskId);
+        query += ` WHERE id = ? AND organization_id = ?`;
+        await db.prepare(query).run(status, taskId, orgId);
+    }
+
+    async findChecklistById(checklistId) {
+        const db = connect();
+        return await db.prepare(`
+            SELECT tc.*, t.organization_id
+            FROM task_checklists tc
+            JOIN tasks t ON tc.task_id = t.id
+            WHERE tc.id = ?
+        `).get(checklistId);
     }
 
     async addChecklist(taskId, itemText) {

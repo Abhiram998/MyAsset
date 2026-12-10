@@ -6,7 +6,7 @@ const router = express.Router();
 
 router.use(authenticate);
 
-router.get('/', rfidController.getDevices);
+router.get('/', requireRole(['ADMIN', 'OPERATIONS MANAGER']), rfidController.getDevices);
 router.post('/', requireRole(['ADMIN']), rfidController.createDevice);
 
 module.exports = router;

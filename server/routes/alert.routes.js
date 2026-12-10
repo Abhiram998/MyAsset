@@ -6,8 +6,8 @@ const router = express.Router();
 
 router.use(authenticate);
 
-router.get('/stats', alertController.getStats);
-router.get('/', alertController.getAlerts);
+router.get('/stats', requireRole(['ADMIN', 'OPERATIONS MANAGER', 'SITE / CREW SUPERVISOR', 'MAINTENANCE STAFF']), alertController.getStats);
+router.get('/', requireRole(['ADMIN', 'OPERATIONS MANAGER', 'SITE / CREW SUPERVISOR', 'MAINTENANCE STAFF']), alertController.getAlerts);
 router.post('/', requireRole(['ADMIN', 'OPERATIONS MANAGER', 'SITE / CREW SUPERVISOR']), alertController.createAlert);
 router.patch('/:id/resolve', requireRole(['ADMIN', 'OPERATIONS MANAGER', 'SITE / CREW SUPERVISOR']), alertController.resolveAlert);
 

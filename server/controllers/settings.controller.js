@@ -15,15 +15,20 @@ class SettingsController {
     async updateSettings(req, res) {
         try {
             const orgId = req.user.organization_id;
-            const { company_name, notification_preferences } = req.body;
+            const { company_name, notification_preferences } = req.body || {};
 
-            await settingsRepository.upsert(orgId, company_name, notification_preferences);
+            if (company_name !== undefined && (typeof company_name !== 'string' || !company_name.trim())) {
+                return res.status(400).json({ error: 'Company name cannot be empty' });
+            }
+            const cleanName = company_name ? company_name.trim() : null;
 
-            await activityService.logActivity(req.user, 'UPDATED_SETTINGS', null, null, null, `Updated company settings to "${company_name}"`);
+            await settingsRepository.upsert(orgId, cleanName, notification_preferences);
+
+            await activityService.logActivity(req.user, 'UPDATED_SETTINGS', null, null, null, `Updated company settings${cleanName ? ` to "${cleanName}"` : ''}`);
 
             res.json({ message: 'Settings saved successfully' });
         } catch (error) {
-            res.status(500).json({ error: error.message });
+            res.status(500).json({ error: 'Failed to save settings' });
         }
     }
 }

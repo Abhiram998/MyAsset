@@ -7,7 +7,7 @@ const router = express.Router();
 router.use(authenticate);
 
 // Real KPI stats
-router.get('/stats', maintenanceController.getStats);
+router.get('/stats', requireRole(['ADMIN', 'OPERATIONS MANAGER', 'SITE / CREW SUPERVISOR', 'MAINTENANCE STAFF']), maintenanceController.getStats);
 
 // Schedules
 router.get('/schedules', maintenanceController.getSchedules);

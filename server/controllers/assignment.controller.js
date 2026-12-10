@@ -49,13 +49,13 @@ class AssignmentController {
             await assignmentService.returnAsset(Number(id), req.user);
             res.json({ message: 'Asset checked in successfully' });
         } catch (error) {
-            if (error.message.includes('only return assets checked out to yourself')) {
+            if (error.status === 403 || error.message.includes('only return assets checked out to yourself') || error.message.includes('Maintenance Staff')) {
                 return res.status(403).json({ error: error.message });
             }
             if (error.message.includes('already been returned')) {
                 return res.status(409).json({ error: error.message });
             }
-            res.status(500).json({ error: error.message });
+            res.status(500).json({ error: 'Failed to return asset' });
         }
     }
 

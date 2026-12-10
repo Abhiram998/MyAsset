@@ -85,19 +85,15 @@ class ReportRepository {
             LEFT JOIN assets a ON z.id = a.zone_id AND (a.status != 'ARCHIVED' OR a.status IS NULL)
             JOIN locations l ON z.location_id = l.id
             WHERE l.organization_id = ?
-            GROUP BY z.id, z.name, l.name
         `;
         const params = [user.organization_id];
 
-        if (user.role_name === 'SITE / CREW SUPERVISOR') {
-            query += ` AND z.id IN (SELECT zone_id FROM employee_zones WHERE employee_id = ?)`;
-            params.push(user.employee_id);
-        } else if (user.role_name === 'FIELD WORKER') {
+        if (user.role_name === 'SITE / CREW SUPERVISOR' || user.role_name === 'FIELD WORKER') {
             query += ` AND z.id IN (SELECT zone_id FROM employee_zones WHERE employee_id = ?)`;
             params.push(user.employee_id);
         }
 
-        query += ` ORDER BY total_assets DESC LIMIT 200`;
+        query += ` GROUP BY z.id, z.name, l.name ORDER BY total_assets DESC LIMIT 200`;
         return await db.prepare(query).all(...params);
     }
 

@@ -59,7 +59,7 @@ class AlertController {
             // Scope check: Field workers can't resolve alerts
             if (req.user.role_name === 'FIELD WORKER') return res.status(403).json({ error: 'Unauthorized to resolve alerts' });
 
-            const success = await alertRepository.resolveAlert(id, req.user.id, req.user.organization_id);
+            const success = await alertRepository.resolveAlert(id, req.user.id, req.user.organization_id, req.user);
             if (!success) return res.status(404).json({ error: 'Alert not found or already resolved' });
 
             const activityService = require('../services/activity.service');

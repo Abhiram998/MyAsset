@@ -1,7 +1,11 @@
 const { connect } = require('../db/database');
+const { canReturnAssignment } = require('../policies/authorization.policy');
 
 class AssignmentRepository {
     async findAll(user, filters = {}) {
+        if (user.role_name === 'MAINTENANCE STAFF') {
+            return [];
+        }
         const db = connect();
         let query = `
             SELECT asn.*, 
@@ -62,6 +66,9 @@ class AssignmentRepository {
     }
 
     async findById(id, user) {
+        if (user.role_name === 'MAINTENANCE STAFF') {
+            return null;
+        }
         const db = connect();
         let query = `
             SELECT asn.*, a.organization_id, a.name as asset_name, a.tag_id as asset_tag
@@ -118,14 +125,24 @@ class AssignmentRepository {
 
         let assignmentId;
         const tx = db.transaction(async () => {
+            // Atomic conditional update prevents concurrent double-checkout race conditions
+            const lockRes = await db.prepare(`
+                UPDATE assets
+                SET status = 'ASSIGNED'
+                WHERE id = ? AND organization_id = ? AND status = 'AVAILABLE'
+            `).run(asset_id, user.organization_id);
+
+            if (!lockRes || lockRes.changes === 0) {
+                const current = await db.prepare(`SELECT status FROM assets WHERE id = ? AND organization_id = ?`).get(asset_id, user.organization_id);
+                throw new Error(`Asset cannot be checked out because it is currently ${current ? current.status : 'UNAVAILABLE'}`);
+            }
+
             const result = await db.prepare(`
                 INSERT INTO assignments (asset_id, employee_id, assigned_by_id, expected_return, notes)
                 VALUES (?, ?, ?, ?, ?)
             `).run(asset_id, employee_id, user.id, expected_return || null, notes || null);
-            
-            assignmentId = result.lastInsertRowid;
 
-            await db.prepare(`UPDATE assets SET status = 'ASSIGNED' WHERE id = ?`).run(asset_id);
+            assignmentId = result.lastInsertRowid;
 
             await db.prepare(`
                 INSERT INTO activity (organization_id, employee_id, action, asset_id, zone_id, details)
@@ -144,6 +161,11 @@ class AssignmentRepository {
     }
 
     async returnAsset(assignmentId, user) {
+        if (user.role_name === 'MAINTENANCE STAFF') {
+            const err = new Error('Maintenance Staff cannot return operational equipment assignments');
+            err.status = 403;
+            throw err;
+        }
         const db = connect();
         const assignment = await this.findById(assignmentId, user);
         if (!assignment) {
@@ -153,9 +175,11 @@ class AssignmentRepository {
             throw new Error('Asset has already been returned');
         }
 
-        // Scope check for Field Worker
-        if (user.role_name === 'FIELD WORKER' && assignment.employee_id !== user.employee_id) {
-            throw new Error('You can only return assets checked out to yourself');
+        const decision = canReturnAssignment(user, assignment);
+        if (!decision.allowed) {
+            const err = new Error(decision.reason);
+            err.status = decision.code || 403;
+            throw err;
         }
 
         const employee = await db.prepare(`SELECT * FROM employees WHERE id = ?`).get(assignment.employee_id);

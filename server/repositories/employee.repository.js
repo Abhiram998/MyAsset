@@ -1,5 +1,6 @@
 const { connect } = require('../db/database');
 const { validateNewPassword, hashPassword } = require('../utils/password');
+const { assertZoneInOrg } = require('../utils/tenantScope');
 
 class EmployeeRepository {
     async findAll(user, filters = {}) {
@@ -84,8 +85,15 @@ class EmployeeRepository {
         `;
         const params = [id, user.organization_id];
 
-        if (user.role_name === 'FIELD WORKER' && Number(id) !== user.employee_id) {
+        if ((user.role_name === 'FIELD WORKER' || user.role_name === 'MAINTENANCE STAFF') && Number(id) !== Number(user.employee_id)) {
             return null;
+        }
+        if (user.role_name === 'SITE / CREW SUPERVISOR' && Number(id) !== Number(user.employee_id)) {
+            query += ` AND e.id IN (
+                SELECT employee_id FROM employee_zones
+                WHERE zone_id IN (SELECT zone_id FROM employee_zones WHERE employee_id = ?)
+            )`;
+            params.push(user.employee_id);
         }
 
         const employee = await db.prepare(query).get(...params);
@@ -159,6 +167,7 @@ class EmployeeRepository {
 
             for (const zid of targets) {
                 if (zid) {
+                    await assertZoneInOrg(db, zid, user.organization_id);
                     await db.prepare(`
                         INSERT INTO employee_zones (employee_id, zone_id)
                         VALUES (?, ?)
@@ -220,6 +229,11 @@ class EmployeeRepository {
             }
 
             if (zone_ids !== undefined || zone_id !== undefined) {
+                for (const zid of targets) {
+                    if (zid) {
+                        await assertZoneInOrg(db, zid, user.organization_id);
+                    }
+                }
                 await db.prepare('DELETE FROM employee_zones WHERE employee_id = ?').run(id);
                 for (const zid of targets) {
                     if (zid) {

@@ -1,4 +1,10 @@
 const assetService = require('../services/asset.service');
+const { connect } = require('../db/database');
+const {
+    assertAssetTypeInOrg,
+    assertZoneInOrg,
+    assertCustomFieldsBelongToType
+} = require('../utils/tenantScope');
 
 class AssetController {
     async getTypes(req, res) {
@@ -6,17 +12,19 @@ class AssetController {
             const types = await assetService.getTypes(req.user.organization_id);
             res.json(types);
         } catch (error) {
-            res.status(500).json({ error: error.message });
+            res.status(error.status || 500).json({ error: error.status ? error.message : 'Failed to load asset types' });
         }
     }
 
     async getCustomFields(req, res) {
         try {
-            const typeId = req.params.typeId;
+            const typeId = Number(req.params.typeId);
+            const db = connect();
+            await assertAssetTypeInOrg(db, typeId, req.user.organization_id);
             const fields = await assetService.getCustomFields(typeId);
             res.json(fields);
         } catch (error) {
-            res.status(500).json({ error: error.message });
+            res.status(error.status || 500).json({ error: error.status ? error.message : 'Failed to load custom fields' });
         }
     }
 
@@ -64,41 +72,80 @@ class AssetController {
 
     async createAsset(req, res) {
         try {
-            const { name, asset_type_id } = req.body;
-            if (!name || !asset_type_id) {
+            const { name, asset_type_id, tag_id, zone_id, condition, serial_number, notes, custom_values } = req.body || {};
+            if (!name || typeof name !== 'string' || !name.trim() || !asset_type_id) {
                 return res.status(400).json({ error: 'Name and asset type are required' });
             }
 
-            const assetData = {
-                organization_id: req.user.organization_id,
-                ...req.body
-            };
-            // Generate tag_id if not provided
-            if (!assetData.tag_id) {
-                assetData.tag_id = 'AST-' + Math.floor(1000 + Math.random() * 9000);
+            const db = connect();
+            const orgId = req.user.organization_id;
+            await assertAssetTypeInOrg(db, asset_type_id, orgId);
+            if (zone_id !== undefined && zone_id !== null && zone_id !== '') {
+                await assertZoneInOrg(db, zone_id, orgId);
             }
+            if (custom_values !== undefined) {
+                await assertCustomFieldsBelongToType(db, custom_values, asset_type_id);
+            }
+
+            const assetData = {
+                organization_id: orgId,
+                asset_type_id: Number(asset_type_id),
+                name: name.trim(),
+                tag_id: (tag_id && String(tag_id).trim()) ? String(tag_id).trim() : ('AST-' + Math.floor(1000 + Math.random() * 9000)),
+                zone_id: (zone_id !== undefined && zone_id !== null && zone_id !== '') ? Number(zone_id) : null,
+                condition: condition || 'GOOD',
+                serial_number: serial_number ? String(serial_number).trim() : null,
+                notes: notes ? String(notes).trim() : null,
+                custom_values: Array.isArray(custom_values) ? custom_values : undefined
+            };
 
             const id = await assetService.createAsset(assetData);
             const activityService = require('../services/activity.service');
-            await activityService.logActivity(req.user, 'CREATED_ASSET', id, null, assetData.zone_id, `Registered asset ${name}`);
+            await activityService.logActivity(req.user, 'CREATED_ASSET', id, null, assetData.zone_id, `Registered asset ${assetData.name}`);
             res.status(201).json({ id, tag_id: assetData.tag_id, message: 'Asset created successfully' });
         } catch (error) {
-            res.status(500).json({ error: error.message });
+            if (error.message && (error.message.includes('UNIQUE') || error.code === '23505')) {
+                return res.status(409).json({ error: 'Asset tag ID already exists' });
+            }
+            res.status(error.status || 500).json({ error: error.status ? error.message : 'Failed to create asset' });
         }
     }
 
     async updateAsset(req, res) {
         try {
-            const id = req.params.id;
-            const updated = await assetService.updateAsset(id, req.body, req.user);
+            const id = Number(req.params.id);
+            const { name, asset_type_id, tag_id, status, zone_id, condition, serial_number, notes, custom_values } = req.body || {};
+            const db = connect();
+            const orgId = req.user.organization_id;
+
+            if (asset_type_id !== undefined && asset_type_id !== null) {
+                await assertAssetTypeInOrg(db, asset_type_id, orgId);
+            }
+            if (zone_id !== undefined && zone_id !== null && zone_id !== '') {
+                await assertZoneInOrg(db, zone_id, orgId);
+            }
+
+            const sanitized = {
+                name: name !== undefined ? String(name).trim() : undefined,
+                asset_type_id: asset_type_id !== undefined ? Number(asset_type_id) : undefined,
+                tag_id: tag_id !== undefined ? String(tag_id).trim() : undefined,
+                status,
+                zone_id: zone_id === '' ? null : (zone_id !== undefined && zone_id !== null ? Number(zone_id) : zone_id),
+                condition,
+                serial_number,
+                notes,
+                custom_values: Array.isArray(custom_values) ? custom_values : undefined
+            };
+
+            const updated = await assetService.updateAsset(id, sanitized, req.user);
             if (!updated) {
                 return res.status(404).json({ error: 'Asset not found or update denied' });
             }
             const activityService = require('../services/activity.service');
-            await activityService.logActivity(req.user, 'UPDATED_ASSET', id, null, req.body.zone_id, `Updated asset ID ${id}`);
+            await activityService.logActivity(req.user, 'UPDATED_ASSET', id, null, sanitized.zone_id || null, `Updated asset ID ${id}`);
             res.json({ message: 'Asset updated successfully' });
         } catch (error) {
-            res.status(500).json({ error: error.message });
+            res.status(error.status || 500).json({ error: error.status ? error.message : 'Failed to update asset' });
         }
     }
 

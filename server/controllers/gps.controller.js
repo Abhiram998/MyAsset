@@ -28,7 +28,16 @@ class GpsController {
                 return res.status(400).json({ error: 'Latitude and longitude are required' });
             }
 
-            await gpsRepository.insertPosition(user.employee_id, latitude, longitude, accuracy, status);
+            const lat = Number(latitude);
+            const lng = Number(longitude);
+            if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180) {
+                return res.status(400).json({ error: 'Valid latitude and longitude coordinates are required' });
+            }
+            const acc = accuracy !== undefined && accuracy !== null ? Number(accuracy) : null;
+            const allowedStatuses = new Set(['LIVE', 'IDLE', 'OFFLINE', 'GPS_UNAVAILABLE']);
+            const cleanStatus = allowedStatuses.has(status) ? status : 'LIVE';
+
+            await gpsRepository.insertPosition(user.employee_id, lat, lng, Number.isFinite(acc) ? acc : null, cleanStatus);
             res.status(201).json({ message: 'GPS position updated' });
         } catch (error) {
             res.status(500).json({ error: error.message });
