@@ -146,6 +146,7 @@ const gpsRoutes = require('./routes/gps.routes');
 const settingsRoutes = require('./routes/settings.routes');
 const rfidRoutes = require('./routes/rfid.routes');
 const auditRoutes = require('./routes/audit.routes');
+const configRoutes = require('./routes/config.routes');
 
 // Ensure database migrations are run before handling API requests
 app.use('/api/v1', async (req, res, next) => {
@@ -181,6 +182,7 @@ app.use('/api/v1/reports', reportRoutes);
 app.use('/api/v1/settings', settingsRoutes);
 app.use('/api/v1/rfid', rfidRoutes);
 app.use('/api/v1/audit', auditRoutes);
+app.use('/api/v1/config', configRoutes);
 
 // Root redirect
 app.get('/', (req, res) => {
