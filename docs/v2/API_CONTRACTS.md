@@ -74,3 +74,14 @@ All state-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) require CSRF vali
 - `GET /api/v1/attendance/sessions`, `GET /api/v1/attendance/sessions/:id/events`, `POST /api/v1/attendance/sessions/:id/confirm` — Session history & Supervisor/Manager confirmation.
 - `GET /api/v1/attendance/corrections`, `POST /api/v1/attendance/corrections`, `PATCH /api/v1/attendance/corrections/:id/review` — Correction requests & audited approval/rejection (self-approval blocked `403`, routed via `ResponsibilityService`).
 - `GET /api/v1/attendance/overview` (`ADMIN`, `OPERATIONS MANAGER`, `SITE / CREW SUPERVISOR`) — Remote workforce attendance KPIs & per-employee status.
+
+---
+
+## Phase 5 Endpoints (Work Orders, Verification & Private Evidence)
+- `GET /api/v1/work-orders`, `GET /api/v1/work-orders/:id`, `GET /api/v1/work-orders/progress/summary` — Role/zone-scoped work orders, derived task progress, and organization/zone summary metrics.
+- `POST /api/v1/work-orders`, `PATCH /api/v1/work-orders/:id/status` (`ADMIN`, `OPERATIONS MANAGER`) — Work order planning (validates allocatable assets, active employees, reservations) and lifecycle transitions (`DRAFT`, `PLANNED`, `ACTIVE`, `ON_HOLD`, `PENDING_VERIFICATION`, `COMPLETED`, `CANCELLED`).
+- `POST /api/v1/work-orders/:id/tasks` (`ADMIN`, `OPERATIONS MANAGER`, `SITE / CREW SUPERVISOR`) — Distributes tasks under a work order within zone scope.
+- `GET /api/v1/work-orders/exceptions`, `POST /api/v1/work-orders/exceptions`, `PATCH /api/v1/work-orders/exceptions/:id/review` — Work exception requests (`DEADLINE_EXTENSION`, `TASK_BLOCKED`, etc.) with audited approval/rejection.
+- `POST /api/v1/tasks/:id/evidence/upload`, `GET /api/v1/tasks/evidence/:evidenceId/download` — Private local-storage evidence upload (multipart/base64, MIME + magic-byte + 5MB limit) and authorized download (`nosniff`).
+- `POST /api/v1/tasks/:id/submit`, `POST /api/v1/tasks/:id/verify` — Configurable verification submission (`attempt_number`, snapshots) and supervisory `VERIFIED` / `CORRECTION_REQUESTED` review (self-verification blocked `403`, concurrent verify protected `409`).
+- `POST /api/v1/tasks/offline-sync` — Idempotent (`work_offline_events`) offline work update synchronization (`TASK_START`, `CHECKLIST_TOGGLE`, `PROGRESS_NOTE`, `TASK_SUBMIT`).
