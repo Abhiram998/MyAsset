@@ -315,48 +315,54 @@
 
     <!-- Body Content -->
     <div class="field-body">
-      <!-- Quick Scan Card -->
-      <div class="scan-card" id="scanCardBtn">
-        <div class="scan-icon-wrap">📱</div>
-        <h2>Manual / Tag Lookup</h2>
-        <p>Enter or scan equipment tag ID code for instant details, status tracking, or verification.</p>
-        <div class="scan-btn">⚡ Lookup Asset Code</div>
+      <div style="display:flex; gap:10px; margin-bottom:16px;">
+        <button type="button" class="btn-field-action" id="reportIssueQuickBtn" style="flex:1; padding:10px 14px; font-size:13px;">⚠️ Report Issue / Fault</button>
+        <button type="button" class="btn-field-secondary" id="scanCardBtn" style="padding:10px 14px; font-size:13px;">🔍 Tag Lookup</button>
       </div>
 
-      <!-- Currently Checked Out Equipment -->
-      <div class="section-title">
-        <span>Assigned Equipment</span>
-        <span class="section-badge" id="assetCountBadge">0 Active</span>
+      <div id="secTasks">
+        <div class="section-title">
+          <span>My Work Orders</span>
+          <span class="section-badge" id="taskCountBadge">0 Tasks</span>
+        </div>
+        <div id="tasksContainer">
+          <div style="color: var(--text-secondary); font-size: 13px; text-align: center; padding: 20px;">Loading tasks...</div>
+        </div>
       </div>
 
-      <div id="assetsContainer">
-        <div style="color: var(--text-secondary); font-size: 13px; text-align: center; padding: 20px;">Loading equipment...</div>
+      <div id="secEquipment" style="margin-top: 24px;">
+        <div class="section-title">
+          <span>Assigned Equipment</span>
+          <span class="section-badge" id="assetCountBadge">0 Active</span>
+        </div>
+        <div id="assetsContainer">
+          <div style="color: var(--text-secondary); font-size: 13px; text-align: center; padding: 20px;">Loading equipment...</div>
+        </div>
       </div>
 
-      <!-- Assigned Tasks -->
-      <div style="margin-top: 24px;" class="section-title">
-        <span>My Work Orders</span>
-        <span class="section-badge" id="taskCountBadge">0 Tasks</span>
-      </div>
-
-      <div id="tasksContainer">
-        <div style="color: var(--text-secondary); font-size: 13px; text-align: center; padding: 20px;">Loading tasks...</div>
+      <div id="secProfile" style="margin-top: 24px; display:none;">
+        <div class="section-title"><span>My Profile</span></div>
+        <div class="field-card" id="workerProfileCard"></div>
       </div>
     </div>
 
     <!-- Mobile Bottom Navigation -->
     <div class="mobile-nav">
-      <div class="nav-item active">
-        <span class="nav-icon">📋</span>
-        <span>My Day</span>
-      </div>
-      <div class="nav-item" data-href="assets.html">
-        <span class="nav-icon">📦</span>
-        <span>Equipment</span>
-      </div>
-      <div class="nav-item" data-href="overview.html">
+      <div class="nav-item active" data-field-tab="home">
         <span class="nav-icon">🏠</span>
-        <span>Overview</span>
+        <span>Home</span>
+      </div>
+      <div class="nav-item" data-field-tab="tasks">
+        <span class="nav-icon">📋</span>
+        <span>My Tasks</span>
+      </div>
+      <div class="nav-item" data-field-tab="equipment">
+        <span class="nav-icon">📦</span>
+        <span>My Equipment</span>
+      </div>
+      <div class="nav-item" data-field-tab="profile">
+        <span class="nav-icon">👤</span>
+        <span>Profile</span>
       </div>
     </div>
   </div>

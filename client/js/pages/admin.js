@@ -249,7 +249,7 @@
 
   async function loadAuditLogs() {
     try {
-      const res = await fetch('/api/v1/activity');
+      const res = await fetch('/api/v1/audit');
       if (!res.ok) return;
       const raw = await res.json();
       const acts = Array.isArray(raw) ? raw : (raw && Array.isArray(raw.data) ? raw.data : []);
@@ -259,10 +259,12 @@
         return;
       }
       tbody.innerHTML = acts.map(function (a) {
+        const actor = (a.actor_email || 'System') + (a.actor_role ? ' (' + a.actor_role + ')' : '');
+        const detail = (a.entity_type || '') + (a.entity_id ? ' #' + a.entity_id : '') + (a.reason ? ' — ' + a.reason : '');
         return '<tr style="border-bottom: 1px solid var(--status-neutral-bg);">' +
-          '<td style="padding: 12px 18px;"><strong>' + esc(a.employee_name || 'System') + '</strong></td>' +
+          '<td style="padding: 12px 18px;"><strong>' + esc(actor) + '</strong></td>' +
           '<td style="padding: 12px 18px;"><span class="pill-badge pill-neutral">' + esc(a.action) + '</span></td>' +
-          '<td style="padding: 12px 18px; color: var(--text-secondary);">' + esc(a.details || a.asset_name || '—') + '</td>' +
+          '<td style="padding: 12px 18px; color: var(--text-secondary);">' + esc(detail || '—') + '</td>' +
           '<td style="padding: 12px 18px;" class="mono">' + esc(new Date(a.created_at).toLocaleString()) + '</td></tr>';
       }).join('');
     } catch (_) {}

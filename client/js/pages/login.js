@@ -87,7 +87,8 @@
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Login failed');
-      window.location.href = '/pages/overview.html';
+      const roleName = data.user && (data.user.role_name || data.user.role);
+      window.location.href = (window.MyAsset && window.MyAsset.getLandingPage) ? window.MyAsset.getLandingPage(roleName) : '/pages/overview.html';
     } catch (err) {
       errorMsg.textContent = err.message;
       errorMsg.style.display = 'block';

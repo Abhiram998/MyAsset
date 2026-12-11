@@ -246,13 +246,35 @@
     document.getElementById('siteDetailsModal').classList.add('open');
 
     try {
-      const res = await fetch(`/api/v1/zones/${encodeURIComponent(zoneId)}`);
+      const [res, respRes] = await Promise.all([
+        fetch(`/api/v1/zones/${encodeURIComponent(zoneId)}`),
+        fetch(`/api/v1/responsibilities/resolve?zone_id=${encodeURIComponent(zoneId)}`)
+      ]);
       if (res.ok) {
         const data = await res.json();
         const assets = data.assets || [];
         const crew = data.crew || [];
+        const resolved = respRes.ok ? await respRes.json() : null;
+
+        let respBanner = '';
+        if (resolved) {
+          if (resolved.resolved && resolved.user) {
+            const u = resolved.user;
+            const uName = ((u.first_name || '') + ' ' + (u.last_name || '')).trim() || u.email;
+            const srcLabel = resolved.source === 'DELEGATION' ? 'Temporary Delegation'
+              : (resolved.source === 'ASSIGNED_SUPERVISOR' ? 'Assigned Supervisor' : 'Operations Manager Fallback');
+            respBanner = `<div style="margin-bottom:14px; padding:10px 12px; border-radius:10px; background:rgba(0,77,64,0.08); font-size:12.5px;">
+              <strong>Responsible Lead:</strong> ${esc(uName)} <span class="pill-badge pill-neutral" style="margin-left:6px;">${esc(srcLabel)}</span>
+            </div>`;
+          } else if (resolved.alertAdmin) {
+            respBanner = `<div style="margin-bottom:14px; padding:10px 12px; border-radius:10px; background:var(--status-alert-bg); color:var(--status-alert-text); font-size:12.5px;">
+              ⚠️ No eligible Supervisor or Operations Manager assigned to this location.
+            </div>`;
+          }
+        }
 
         modalContent.innerHTML = `
+          ${respBanner}
           <div style="margin-bottom: 16px;">
             <h4 style="font-size: 14px; font-weight: 700; margin-bottom: 8px;">Stationed Assets (${assets.length})</h4>
             <div style="max-height: 180px; overflow-y: auto; background: rgba(234,230,220,0.3); border-radius: 8px; padding: 8px;">

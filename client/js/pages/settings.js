@@ -171,9 +171,69 @@
     }
   }
 
+  async function loadRoleLabels() {
+    try {
+      const res = await fetch('/api/v1/config');
+      if (!res.ok) return;
+      const cfg = await res.json();
+      const labels = cfg.role_labels || {};
+      const map = [
+        ['labelAdmin', 'ADMIN', 'Admin'],
+        ['labelOps', 'OPERATIONS MANAGER', 'Operations Manager'],
+        ['labelSup', 'SITE / CREW SUPERVISOR', 'Site / Crew Supervisor'],
+        ['labelMaint', 'MAINTENANCE STAFF', 'Maintenance Staff'],
+        ['labelWorker', 'FIELD WORKER', 'Field Worker']
+      ];
+      map.forEach(function (entry) {
+        const el = document.getElementById(entry[0]);
+        if (el) el.value = labels[entry[1]] || entry[2];
+      });
+    } catch (_) {}
+  }
+
+  async function handleSaveRoleLabels(e) {
+    e.preventDefault();
+    const role_labels = {
+      'ADMIN': document.getElementById('labelAdmin').value.trim(),
+      'OPERATIONS MANAGER': document.getElementById('labelOps').value.trim(),
+      'SITE / CREW SUPERVISOR': document.getElementById('labelSup').value.trim(),
+      'MAINTENANCE STAFF': document.getElementById('labelMaint').value.trim(),
+      'FIELD WORKER': document.getElementById('labelWorker').value.trim()
+    };
+    try {
+      const res = await fetch('/api/v1/config/role-labels', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ role_labels: role_labels })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        window.showToast('Role display names updated', 'success');
+      } else {
+        window.showToast(data.error || 'Failed to update role labels', 'error');
+      }
+    } catch (_) {
+      window.showToast('Error saving role labels', 'error');
+    }
+  }
+
+  async function handleResetRoleLabels() {
+    try {
+      const res = await fetch('/api/v1/config/role-labels/reset', { method: 'POST' });
+      if (res.ok) {
+        window.showToast('Role display names reset to defaults', 'success');
+        await loadRoleLabels();
+      }
+    } catch (_) {
+      window.showToast('Error resetting role labels', 'error');
+    }
+  }
+
   bindTabs();
   document.getElementById('companySettingsForm')?.addEventListener('submit', handleSaveCompany);
   document.getElementById('notificationSettingsForm')?.addEventListener('submit', handleSaveNotifications);
+  document.getElementById('roleLabelsForm')?.addEventListener('submit', handleSaveRoleLabels);
+  document.getElementById('resetRoleLabelsBtn')?.addEventListener('click', handleResetRoleLabels);
   document.getElementById('openAddUserModalBtn')?.addEventListener('click', openAddUserModal);
   document.getElementById('closeAddUserModalBtn')?.addEventListener('click', closeAddUserModal);
   document.getElementById('cancelAddUserModalBtn')?.addEventListener('click', closeAddUserModal);
@@ -183,6 +243,6 @@
     const isAdmin = window.currentUser && window.currentUser.role_name === 'ADMIN';
     const addBtn = document.getElementById('openAddUserModalBtn');
     if (addBtn && !isAdmin) addBtn.style.display = 'none';
-    Promise.all([loadCompanySettings(), loadUsers(), loadRfid()]);
+    Promise.all([loadCompanySettings(), loadUsers(), loadRfid(), loadRoleLabels()]);
   });
 })();

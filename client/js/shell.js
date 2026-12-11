@@ -15,7 +15,7 @@
           label: 'Overview',
           path: 'overview.html',
           icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>',
-          roles: ['ADMIN', 'OPERATIONS MANAGER', 'SITE / CREW SUPERVISOR', 'MAINTENANCE STAFF', 'FIELD WORKER']
+          roles: ['ADMIN', 'OPERATIONS MANAGER', 'MAINTENANCE STAFF']
         },
         {
           id: 'field',
@@ -121,7 +121,7 @@
           label: 'Settings',
           path: 'settings.html',
           icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>',
-          roles: ['ADMIN', 'OPERATIONS MANAGER']
+          roles: ['ADMIN']
         }
       ]
     }
@@ -153,7 +153,8 @@
   function renderSidebar() {
     const activeId = getActiveId();
     const userRole = window.currentUser ? (window.currentUser.role_name || window.currentUser.role || '').toUpperCase() : '';
-    let html = '<div class="app-brand" data-href="overview.html" role="link" tabindex="0" aria-label="MyAsset Pro — Overview">' +
+    const landing = window.MyAsset && window.MyAsset.getLandingPage ? window.MyAsset.getLandingPage(userRole) : 'overview.html';
+    let html = '<div class="app-brand" data-href="' + esc(landing) + '" role="link" tabindex="0" aria-label="MyAsset Pro — Home">' +
       '<div class="app-brand-icon" aria-hidden="true">⚡</div>' +
       '<span class="app-brand-text">MyAsset Pro</span>' +
       '</div><nav class="app-nav" aria-label="Primary">';
@@ -231,7 +232,7 @@
     const chip = document.getElementById('appUser');
     if (!chip || !user) return;
     const role = user.role_name || user.role || '';
-    const label = titleCase(role) || 'Signed in';
+    const label = (window.MyAsset && window.MyAsset.getRoleLabel) ? window.MyAsset.getRoleLabel(role) : (titleCase(role) || 'Signed in');
     const avatar = chip.querySelector('.app-avatar');
     const name = chip.querySelector('.app-user-name');
     if (avatar) avatar.textContent = initialsOf(role);
@@ -254,23 +255,14 @@
       });
     }
 
-    const canSeeSettings = ['ADMIN', 'OPERATIONS MANAGER'].includes(role.toUpperCase());
+    const canSeeSettings = role.toUpperCase() === 'ADMIN';
     dropdown.innerHTML =
       '<div class="dropdown-header">' +
       '<div class="dropdown-header-name">' + esc(user.first_name || 'User') + ' ' + esc(user.last_name || '') + '</div>' +
       '<div class="dropdown-header-email">' + esc(user.email) + '</div>' +
       '</div>' +
-      '<div class="dropdown-item" data-user-action="profile">Profile</div>' +
       (canSeeSettings ? '<div class="dropdown-item" data-user-action="settings">Settings</div>' : '') +
       '<div class="dropdown-item text-danger" id="logoutBtn">Log out</div>';
-
-    const profileItem = dropdown.querySelector('[data-user-action="profile"]');
-    if (profileItem) {
-      profileItem.addEventListener('click', function (e) {
-        e.stopPropagation();
-        window.showToast('Profile editor coming in Phase 2', 'info');
-      });
-    }
     const settingsItem = dropdown.querySelector('[data-user-action="settings"]');
     if (settingsItem) {
       settingsItem.addEventListener('click', function (e) {
@@ -302,6 +294,19 @@
         }
         const data = await res.json();
         window.currentUser = data.user;
+
+        const pageName = window.location.pathname.split('/').pop() || 'overview.html';
+        const roleUpper = String(data.user.role_name || data.user.role || '').toUpperCase();
+        const adminOnlyPages = ['admin.html', 'settings.html'];
+        const fwAllowedPages = ['field.html', 'assets.html', 'asset-details.html', 'requests.html'];
+        if (adminOnlyPages.includes(pageName) && roleUpper !== 'ADMIN') {
+          window.location.href = window.MyAsset ? window.MyAsset.getLandingPage(roleUpper) : '/pages/overview.html';
+          return;
+        }
+        if (roleUpper === 'FIELD WORKER' && !fwAllowedPages.includes(pageName)) {
+          window.location.href = '/pages/field.html';
+          return;
+        }
 
         const sidebar = document.getElementById('appSidebar');
         if (sidebar) {

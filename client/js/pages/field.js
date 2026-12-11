@@ -20,11 +20,21 @@
       }
       const sess = await authRes.json();
       currentUser = sess.user;
+      window.currentUser = currentUser;
       const fullName = ((currentUser.first_name || '') + ' ' + (currentUser.last_name || '')).trim() || currentUser.email || 'Field Worker';
+      const roleLabel = (window.MyAsset && window.MyAsset.getRoleLabel) ? window.MyAsset.getRoleLabel(currentUser.role_name) : (currentUser.role_name || 'FIELD WORKER');
       document.getElementById('workerFullName').textContent = fullName;
       const initials = fullName.split(/\s+/).map(function (n) { return n[0]; }).join('').substring(0, 2).toUpperCase() || 'FW';
       document.getElementById('workerInitials').textContent = initials;
-      document.getElementById('workerRoleSite').innerHTML = esc(currentUser.role_name || 'FIELD WORKER') + ' · <span class="site-pill">Active Scope</span>';
+      document.getElementById('workerRoleSite').innerHTML = esc(roleLabel) + ' · <span class="site-pill">Active Scope</span>';
+
+      const profileCard = document.getElementById('workerProfileCard');
+      if (profileCard) {
+        profileCard.innerHTML =
+          '<div class="field-card-header"><div><h3 class="field-card-title">' + esc(fullName) + '</h3>' +
+          '<p class="field-card-sub">' + esc(currentUser.email) + '</p></div>' +
+          '<span class="status-chip in-progress">' + esc(roleLabel) + '</span></div>';
+      }
 
       const results = await Promise.all([
         fetch('/api/v1/assignments'),
@@ -145,6 +155,9 @@
     }
   }
 
+  document.getElementById('reportIssueQuickBtn')?.addEventListener('click', function () {
+    window.location.href = 'requests.html';
+  });
   document.getElementById('scanCardBtn')?.addEventListener('click', function () {
     const code = prompt('Enter Asset Tag ID to lookup (e.g. AST-0001):');
     if (code) window.location.href = 'assets.html?search=' + encodeURIComponent(code.trim());
@@ -153,8 +166,32 @@
     try { await fetch('/api/v1/auth/logout', { method: 'POST' }); } catch (_) {}
     window.location.href = '/pages/login.html';
   });
-  document.querySelectorAll('.nav-item[data-href]').forEach(function (item) {
-    item.addEventListener('click', function () { window.location.href = item.dataset.href; });
+  document.querySelectorAll('.nav-item[data-field-tab]').forEach(function (item) {
+    item.addEventListener('click', function () {
+      const tab = item.dataset.fieldTab;
+      document.querySelectorAll('.nav-item').forEach(function (n) { n.classList.remove('active'); });
+      item.classList.add('active');
+      const secTasks = document.getElementById('secTasks');
+      const secEquip = document.getElementById('secEquipment');
+      const secProf = document.getElementById('secProfile');
+      if (tab === 'home') {
+        if (secTasks) secTasks.style.display = '';
+        if (secEquip) secEquip.style.display = '';
+        if (secProf) secProf.style.display = 'none';
+      } else if (tab === 'tasks') {
+        if (secTasks) secTasks.style.display = '';
+        if (secEquip) secEquip.style.display = 'none';
+        if (secProf) secProf.style.display = 'none';
+      } else if (tab === 'equipment') {
+        if (secTasks) secTasks.style.display = 'none';
+        if (secEquip) secEquip.style.display = '';
+        if (secProf) secProf.style.display = 'none';
+      } else if (tab === 'profile') {
+        if (secTasks) secTasks.style.display = 'none';
+        if (secEquip) secEquip.style.display = 'none';
+        if (secProf) secProf.style.display = '';
+      }
+    });
   });
   document.getElementById('assetsContainer')?.addEventListener('click', function (e) {
     const btn = e.target.closest('.btn-checkin-asset');

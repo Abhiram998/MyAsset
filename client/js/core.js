@@ -61,9 +61,26 @@
     }, 4000);
   }
 
+  function getRoleLabel(roleName) {
+    const key = String(roleName || '').toUpperCase();
+    const labels = window.currentUser && window.currentUser.role_labels;
+    if (labels && labels[key]) return labels[key];
+    return key.toLowerCase().replace(/\b[a-z]/g, function (c) { return c.toUpperCase(); }) || 'User';
+  }
+
+  function getLandingPage(roleName) {
+    const key = String(roleName || '').toUpperCase();
+    if (key === 'FIELD WORKER') return '/pages/field.html';
+    if (key === 'MAINTENANCE STAFF') return '/pages/maintenance.html';
+    if (key === 'SITE / CREW SUPERVISOR') return '/pages/locations.html';
+    return '/pages/overview.html';
+  }
+
   window.MyAsset = {
     escapeHtml: escapeHtml,
     getCsrfToken: function () { return getCookie('csrf_token'); },
+    getRoleLabel: getRoleLabel,
+    getLandingPage: getLandingPage,
     showToast: showToast
   };
   window.showToast = showToast;
