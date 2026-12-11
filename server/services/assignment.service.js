@@ -13,8 +13,8 @@ class AssignmentService {
         return await assignmentRepository.checkout(data, user);
     }
 
-    async returnAsset(id, user) {
-        return await assignmentRepository.returnAsset(id, user);
+    async returnAsset(id, user, returnData) {
+        return await assignmentRepository.returnAsset(id, user, returnData);
     }
 
     async getStats(user) {

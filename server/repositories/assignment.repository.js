@@ -1,5 +1,7 @@
 const { connect } = require('../db/database');
 const { canReturnAssignment } = require('../policies/authorization.policy');
+const { canAllocateAsset, normalizeCondition, OPERATIONAL_CONDITIONS } = require('../policies/assetState.policy');
+const responsibilityService = require('../services/responsibility.service');
 
 class AssignmentRepository {
     async findAll(user, filters = {}) {
@@ -94,53 +96,105 @@ class AssignmentRepository {
 
     async checkout(data, user) {
         const db = connect();
-        const { asset_id, employee_id, expected_return, notes } = data;
+        const { asset_id, employee_id, expected_return, notes, reservation_id } = data;
 
-        // Verify asset availability
+        // Verify asset availability and state policy
         const asset = await db.prepare(`SELECT * FROM assets WHERE id = ? AND organization_id = ?`).get(asset_id, user.organization_id);
         if (!asset) {
-            throw new Error('Asset not found');
+            const err = new Error('Asset not found');
+            err.status = 404;
+            throw err;
+        }
+        const allocCheck = canAllocateAsset(asset);
+        if (!allocCheck.allowed) {
+            const err = new Error(allocCheck.reason);
+            err.status = 409;
+            throw err;
         }
         if (asset.status !== 'AVAILABLE') {
-            throw new Error(`Asset cannot be checked out because it is currently ${asset.status}`);
+            const err = new Error(`Asset cannot be checked out because it is currently ${asset.status}`);
+            err.status = 409;
+            throw err;
         }
 
         // Verify employee
         const employee = await db.prepare(`SELECT * FROM employees WHERE id = ? AND organization_id = ?`).get(employee_id, user.organization_id);
         if (!employee) {
-            throw new Error('Employee not found');
+            const err = new Error('Employee not found');
+            err.status = 404;
+            throw err;
         }
 
-        // Authorization check for supervisor
-        if (user.role_name === 'SITE / CREW SUPERVISOR') {
-            const isAuthorized = await db.prepare(`
-                SELECT 1 FROM employee_zones 
-                WHERE employee_id = ? 
-                AND zone_id IN (SELECT zone_id FROM employee_zones WHERE employee_id = ?)
-            `).get(employee_id, user.employee_id);
-            if (!isAuthorized) {
-                throw new Error('You can only assign equipment to crew members in your assigned sites/zones');
+        // Check active reservation conflict
+        const nowIso = new Date().toISOString();
+        const activeReservation = await db.prepare(`
+            SELECT * FROM asset_reservations
+            WHERE asset_id = ? AND organization_id = ? AND status IN ('ACTIVE', 'PENDING')
+            AND starts_at <= ? AND ends_at > ?
+            LIMIT 1
+        `).get(asset_id, user.organization_id, nowIso, nowIso);
+        if (activeReservation) {
+            const matchesExplicit = reservation_id && Number(reservation_id) === activeReservation.id;
+            const matchesActorOrEmployee = activeReservation.requested_by_user_id === user.id ||
+                (employee.user_id && activeReservation.requested_by_user_id === employee.user_id);
+            if (!matchesExplicit && !matchesActorOrEmployee) {
+                const err = new Error('Asset is currently reserved for another booking');
+                err.status = 409;
+                throw err;
             }
         }
 
+        // Authorization check for supervisor (including active delegations)
+        if (user.role_name === 'SITE / CREW SUPERVISOR') {
+            const zones = await responsibilityService.getEffectiveZonesForUser(user);
+            if (!zones || zones.length === 0) {
+                const err = new Error('You can only assign equipment to crew members in your assigned sites/zones');
+                err.status = 403;
+                throw err;
+            }
+            const placeholders = zones.map(() => '?').join(',');
+            const isAuthorized = await db.prepare(`
+                SELECT 1 FROM employee_zones
+                WHERE employee_id = ? AND zone_id IN (${placeholders})
+            `).get(employee_id, ...zones);
+            if (!isAuthorized) {
+                const err = new Error('You can only assign equipment to crew members in your assigned sites/zones');
+                err.status = 403;
+                throw err;
+            }
+        }
+
+        const conditionAtIssue = normalizeCondition(asset.operational_condition || asset.condition) || 'SERVICEABLE';
         let assignmentId;
         const tx = db.transaction(async () => {
             // Atomic conditional update prevents concurrent double-checkout race conditions
             const lockRes = await db.prepare(`
                 UPDATE assets
-                SET status = 'ASSIGNED'
+                SET status = 'ASSIGNED', updated_at = CURRENT_TIMESTAMP
                 WHERE id = ? AND organization_id = ? AND status = 'AVAILABLE'
+                  AND COALESCE(lifecycle_status, 'ACTIVE') = 'ACTIVE'
+                  AND COALESCE(operational_condition, 'SERVICEABLE') = 'SERVICEABLE'
             `).run(asset_id, user.organization_id);
 
             if (!lockRes || lockRes.changes === 0) {
-                const current = await db.prepare(`SELECT status FROM assets WHERE id = ? AND organization_id = ?`).get(asset_id, user.organization_id);
-                throw new Error(`Asset cannot be checked out because it is currently ${current ? current.status : 'UNAVAILABLE'}`);
+                const current = await db.prepare(`SELECT status, lifecycle_status, operational_condition FROM assets WHERE id = ? AND organization_id = ?`).get(asset_id, user.organization_id);
+                const err = new Error(`Asset cannot be checked out because it is currently ${current ? `${current.status} (${current.lifecycle_status || 'ACTIVE'}/${current.operational_condition || 'SERVICEABLE'})` : 'UNAVAILABLE'}`);
+                err.status = 409;
+                throw err;
+            }
+
+            if (activeReservation) {
+                await db.prepare(`
+                    UPDATE asset_reservations
+                    SET status = 'FULFILLED'
+                    WHERE id = ? AND organization_id = ?
+                `).run(activeReservation.id, user.organization_id);
             }
 
             const result = await db.prepare(`
-                INSERT INTO assignments (asset_id, employee_id, assigned_by_id, expected_return, notes)
-                VALUES (?, ?, ?, ?, ?)
-            `).run(asset_id, employee_id, user.id, expected_return || null, notes || null);
+                INSERT INTO assignments (asset_id, employee_id, assigned_by_id, expected_return, notes, condition_at_issue)
+                VALUES (?, ?, ?, ?, ?, ?)
+            `).run(asset_id, employee_id, user.id, expected_return || null, notes || null, conditionAtIssue);
 
             assignmentId = result.lastInsertRowid;
 
@@ -160,7 +214,7 @@ class AssignmentRepository {
         return assignmentId;
     }
 
-    async returnAsset(assignmentId, user) {
+    async returnAsset(assignmentId, user, returnData = {}) {
         if (user.role_name === 'MAINTENANCE STAFF') {
             const err = new Error('Maintenance Staff cannot return operational equipment assignments');
             err.status = 403;
@@ -169,10 +223,14 @@ class AssignmentRepository {
         const db = connect();
         const assignment = await this.findById(assignmentId, user);
         if (!assignment) {
-            throw new Error('Assignment record not found');
+            const err = new Error('Assignment record not found');
+            err.status = 404;
+            throw err;
         }
         if (assignment.returned_at) {
-            throw new Error('Asset has already been returned');
+            const err = new Error('Asset has already been returned');
+            err.status = 409;
+            throw err;
         }
 
         const decision = canReturnAssignment(user, assignment);
@@ -185,18 +243,49 @@ class AssignmentRepository {
         const employee = await db.prepare(`SELECT * FROM employees WHERE id = ?`).get(assignment.employee_id);
         const asset = await db.prepare(`SELECT * FROM assets WHERE id = ?`).get(assignment.asset_id);
 
+        let conditionAtReturn = returnData.condition_at_return
+            ? String(returnData.condition_at_return).trim().toUpperCase()
+            : (normalizeCondition(asset ? (asset.operational_condition || asset.condition) : 'SERVICEABLE') || 'SERVICEABLE');
+        if (!OPERATIONAL_CONDITIONS.includes(conditionAtReturn)) {
+            const err = new Error(`Invalid condition_at_return. Allowed: ${OPERATIONAL_CONDITIONS.join(', ')}`);
+            err.status = 400;
+            throw err;
+        }
+
+        const discrepancyReported = Boolean(returnData.discrepancy_reported);
+        const discrepancyVal = db.isPostgres ? discrepancyReported : (discrepancyReported ? 1 : 0);
+        const returnNotes = returnData.return_notes ? String(returnData.return_notes).trim() : null;
+        const discrepancyNotes = returnData.discrepancy_notes ? String(returnData.discrepancy_notes).trim() : null;
+
+        const requiresMaintenance = conditionAtReturn === 'UNSAFE' || conditionAtReturn === 'FAULTY' || conditionAtReturn === 'UNDER_MAINTENANCE' || discrepancyReported;
+        const nextAssetStatus = requiresMaintenance ? 'IN_MAINTENANCE' : 'AVAILABLE';
+        const nextAssetCondition = (conditionAtReturn === 'SERVICEABLE' && discrepancyReported) ? 'FAULTY' : conditionAtReturn;
+
         const tx = db.transaction(async () => {
-            await db.prepare(`
-                UPDATE assignments 
-                SET returned_at = CURRENT_TIMESTAMP 
-                WHERE id = ?
-            `).run(assignmentId);
+            const retRes = await db.prepare(`
+                UPDATE assignments
+                SET returned_at = CURRENT_TIMESTAMP,
+                    received_by_user_id = ?,
+                    condition_at_return = ?,
+                    return_notes = ?,
+                    discrepancy_reported = ?,
+                    discrepancy_notes = ?
+                WHERE id = ? AND returned_at IS NULL
+            `).run(user.id, conditionAtReturn, returnNotes, discrepancyVal, discrepancyNotes, assignmentId);
+
+            if (!retRes || retRes.changes === 0) {
+                const err = new Error('Asset has already been returned');
+                err.status = 409;
+                throw err;
+            }
 
             await db.prepare(`
-                UPDATE assets 
-                SET status = 'AVAILABLE' 
-                WHERE id = ?
-            `).run(assignment.asset_id);
+                UPDATE assets
+                SET status = ?,
+                    operational_condition = ?,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE id = ? AND organization_id = ?
+            `).run(nextAssetStatus, nextAssetCondition, assignment.asset_id, user.organization_id);
 
             await db.prepare(`
                 INSERT INTO activity (organization_id, employee_id, action, asset_id, zone_id, details)
@@ -206,7 +295,7 @@ class AssignmentRepository {
                 assignment.employee_id,
                 assignment.asset_id,
                 asset ? asset.zone_id : null,
-                `Returned by ${employee ? `${employee.first_name} ${employee.last_name}` : 'employee'}`
+                `Returned by ${employee ? `${employee.first_name} ${employee.last_name}` : 'employee'} (Condition: ${nextAssetCondition}${discrepancyReported ? ', Discrepancy Reported' : ''})`
             );
         });
 

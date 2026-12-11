@@ -149,6 +149,8 @@ const auditRoutes = require('./routes/audit.routes');
 const configRoutes = require('./routes/config.routes');
 const responsibilityRoutes = require('./routes/responsibility.routes');
 const delegationRoutes = require('./routes/delegation.routes');
+const categoryRoutes = require('./routes/category.routes');
+const reservationRoutes = require('./routes/reservation.routes');
 
 // Ensure database migrations are run before handling API requests
 app.use('/api/v1', async (req, res, next) => {
@@ -187,6 +189,8 @@ app.use('/api/v1/audit', auditRoutes);
 app.use('/api/v1/config', configRoutes);
 app.use('/api/v1/responsibilities', responsibilityRoutes);
 app.use('/api/v1/delegations', delegationRoutes);
+app.use('/api/v1/categories', categoryRoutes);
+app.use('/api/v1/reservations', reservationRoutes);
 
 // Root redirect
 app.get('/', (req, res) => {
