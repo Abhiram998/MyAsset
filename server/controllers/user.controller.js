@@ -183,38 +183,49 @@ class UserController {
                 return res.status(400).json({ error: 'Cannot demote your own administrator account' });
             }
 
-            const targetUser = await userRepository.findById(Number(userId));
-            if (!targetUser || Number(targetUser.organization_id) !== Number(req.user.organization_id)) {
-                return res.status(404).json({ error: 'User not found in this organization' });
-            }
-
-            if (targetUser.role_name === 'ADMIN' && roleRecord.name !== 'ADMIN' && (targetUser.is_active === true || targetUser.is_active === 1)) {
-                const adminCount = await userRepository.countActiveAdmins(req.user.organization_id);
-                if (adminCount <= 1) {
-                    return res.status(400).json({ error: 'Cannot demote the last active organization administrator' });
+            let targetUser;
+            const runTx = db.transaction(async () => {
+                targetUser = await userRepository.findById(Number(userId));
+                if (!targetUser || Number(targetUser.organization_id) !== Number(req.user.organization_id)) {
+                    const err = new Error('User not found in this organization');
+                    err.status = 404;
+                    throw err;
                 }
-            }
 
-            const success = await userRepository.updateRole(userId, req.user.organization_id, roleRecord.id);
-            if (!success) {
-                return res.status(404).json({ error: 'User not found in this organization' });
-            }
+                if (targetUser.role_name === 'ADMIN' && roleRecord.name !== 'ADMIN' && (targetUser.is_active === true || targetUser.is_active === 1)) {
+                    const adminCount = await userRepository.countActiveAdmins(req.user.organization_id);
+                    if (adminCount <= 1) {
+                        const err = new Error('Cannot demote the last active organization administrator');
+                        err.status = 400;
+                        throw err;
+                    }
+                }
+
+                const success = await userRepository.updateRole(userId, req.user.organization_id, roleRecord.id);
+                if (!success) {
+                    const err = new Error('User not found in this organization');
+                    err.status = 404;
+                    throw err;
+                }
+
+                await auditService.record({
+                    actor: req.user,
+                    action: 'UPDATED_USER_ROLE',
+                    entityType: 'user',
+                    entityId: userId,
+                    previousState: { role_id: targetUser.role_id, role_name: targetUser.role_name },
+                    newState: { role_id: roleRecord.id, role_name: roleRecord.name },
+                    reason: req.body?.reason || null
+                });
+            });
+            await runTx();
 
             const activityService = require('../services/activity.service');
             await activityService.logActivity(req.user, 'UPDATED_USER_ROLE', null, null, null, `User ID ${userId} role changed to ${roleRecord.name}`);
-            await auditService.record({
-                actor: req.user,
-                action: 'UPDATED_USER_ROLE',
-                entityType: 'user',
-                entityId: userId,
-                previousState: { role_id: targetUser.role_id, role_name: targetUser.role_name },
-                newState: { role_id: roleRecord.id, role_name: roleRecord.name },
-                reason: req.body?.reason || null
-            });
 
             res.json({ message: 'User role updated successfully', role_id: roleRecord.id, role_name: roleRecord.name });
         } catch (error) {
-            res.status(500).json({ error: 'Failed to update user role' });
+            res.status(error.status || 500).json({ error: error.status ? error.message : 'Failed to update user role' });
         }
     }
 
@@ -231,22 +242,42 @@ class UserController {
                 return res.status(400).json({ error: 'Cannot deactivate your own administrator account' });
             }
 
-            const targetUser = await userRepository.findById(userId);
-            if (!targetUser || Number(targetUser.organization_id) !== Number(req.user.organization_id)) {
-                return res.status(404).json({ error: 'User not found in this organization' });
-            }
-
-            if (!is_active && targetUser.role_name === 'ADMIN' && (targetUser.is_active === true || targetUser.is_active === 1)) {
-                const adminCount = await userRepository.countActiveAdmins(req.user.organization_id);
-                if (adminCount <= 1) {
-                    return res.status(400).json({ error: 'Cannot deactivate the last active organization administrator' });
+            const db = connect();
+            const runTx = db.transaction(async () => {
+                const targetUser = await userRepository.findById(userId);
+                if (!targetUser || Number(targetUser.organization_id) !== Number(req.user.organization_id)) {
+                    const err = new Error('User not found in this organization');
+                    err.status = 404;
+                    throw err;
                 }
-            }
 
-            const success = await userRepository.updateStatus(userId, req.user.organization_id, is_active);
-            if (!success) {
-                return res.status(404).json({ error: 'User not found in this organization' });
-            }
+                if (!is_active && targetUser.role_name === 'ADMIN' && (targetUser.is_active === true || targetUser.is_active === 1)) {
+                    const adminCount = await userRepository.countActiveAdmins(req.user.organization_id);
+                    if (adminCount <= 1) {
+                        const err = new Error('Cannot deactivate the last active organization administrator');
+                        err.status = 400;
+                        throw err;
+                    }
+                }
+
+                const success = await userRepository.updateStatus(userId, req.user.organization_id, is_active);
+                if (!success) {
+                    const err = new Error('User not found in this organization');
+                    err.status = 404;
+                    throw err;
+                }
+
+                await auditService.record({
+                    actor: req.user,
+                    action: is_active ? 'ACTIVATED_USER' : 'DEACTIVATED_USER',
+                    entityType: 'user',
+                    entityId: userId,
+                    previousState: { is_active: Boolean(targetUser.is_active) },
+                    newState: { is_active },
+                    reason: req.body?.reason || null
+                });
+            });
+            await runTx();
 
             const activityService = require('../services/activity.service');
             await activityService.logActivity(
@@ -257,19 +288,10 @@ class UserController {
                 null,
                 `User ID ${userId} ${is_active ? 'activated' : 'deactivated'}`
             );
-            await auditService.record({
-                actor: req.user,
-                action: is_active ? 'ACTIVATED_USER' : 'DEACTIVATED_USER',
-                entityType: 'user',
-                entityId: userId,
-                previousState: { is_active: Boolean(targetUser.is_active) },
-                newState: { is_active },
-                reason: req.body?.reason || null
-            });
 
             res.json({ message: `User ${is_active ? 'activated' : 'deactivated'} successfully`, is_active });
         } catch (error) {
-            res.status(500).json({ error: 'Failed to update user status' });
+            res.status(error.status || 500).json({ error: error.status ? error.message : 'Failed to update user status' });
         }
     }
 

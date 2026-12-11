@@ -26,3 +26,12 @@
 4. **CSP & XSS:** Remove all inline `onclick`/`onchange`/`onsubmit`/`onkeyup` attributes across HTML pages; use DOM event delegation and safe `textContent` / escaping; tighten Helmet CSP (`script-src 'self'`, `script-src-attr 'none'`).
 5. **Authorization Matrix & Negative Tests:** Every protected endpoint derives identity from `req.user`, validates org ownership of all referenced IDs, enforces deny-by-default role + scope policies, and has dedicated negative/cross-tenant regression tests.
 6. **File Uploads & Gateways (Phases 5 & 8):** Strict MIME/magic-byte validation, size caps, randomized storage keys, private access URLs; independent per-gateway hashed API tokens with zero admin privileges.
+
+
+---
+
+## 3. Phase 1 Remediation Verification Status
+
+- **SEC-01 through SEC-10:** Remediated and verified in automated SQLite regression suites (`tests/phase1_1_auth.test.js`, `tests/phase1_2_security.test.js`, `tests/phase1_3_4_authz.test.js`, `tests/phase1_6_db.test.js`, `tests/phase1_7_audit.test.js`, `tests/phase1_8_config.test.js`, `tests/api.test.js`) and `npm audit --omit=dev` (0 vulnerabilities).
+- **Phase 2 Validation Additions:** Transactional last-admin protection (`updateUserRole`, `updateUserStatus` wrapped in `db.transaction` with `auditService.record`) and expanded audit coverage across task/maintenance/alert mutations.
+- **Pending Verification:** Live PostgreSQL runtime execution remains pending until an isolated PostgreSQL test database is configured.

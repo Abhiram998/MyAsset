@@ -42,3 +42,19 @@ Every Phase 1 change requires automated positive and negative tests covering:
 4. IDOR & role-scope negative tests: `toggleChecklistItem`, `maintenance.updateRequestStatus`, `FIELD WORKER` blocked from `VERIFICATION -> COMPLETED`, `MAINTENANCE STAFF` blocked from `assignments/:id/return`, Supervisor zone scoping on alerts/employees/reports.
 5. Session revocation (`is_active = false`, `token_version` increment on role change -> immediate `401`).
 6. Unseeded SQLite fresh-database `POST /api/v1/auth/register` succeeds (`201`) without manual `seed.js`; `ReportRepository.getZoneUtilization` succeeds for Supervisors; CSV formula neutralization; Playwright/headless CSP & button click verification across core pages.
+
+
+---
+
+## 3. Phase 1 Verified Results (SQLite & Browser)
+
+- **Automated SQLite Regression Suites (All Exit 0):**
+  - `tests/phase1_1_auth.test.js` — Auth secrets, 12-char passwords, >72-byte passphrases, legacy bcrypt compatibility, unseeded registration, role-change session revocation, deactivation, last-admin protection.
+  - `tests/phase1_2_security.test.js` — CSV formula neutralization, strict CORS, CSRF double-submit + Origin validation, malformed JSON handling.
+  - `tests/phase1_3_4_authz.test.js` — Multi-org tenant isolation, FK ownership validation, IDOR fixes, Worker self-approval block, Maintenance Staff return block, Supervisor scoping.
+  - `tests/phase1_6_db.test.js` — Clean & V1-to-V2 migrations, async transaction rollback & serialization, concurrent checkout race protection (`201` + `409`), `getZoneUtilization`, SQLite/PG schema parity check.
+  - `tests/phase1_7_audit.test.js` — Server-derived actor/org audit logs, sensitive field stripping, append-only SQLite triggers, role & cross-org restrictions.
+  - `tests/phase1_8_config.test.js` — Org config defaults, module dependency validation, policy/preset validation, cross-org isolation, approval contract self-approval rejection.
+  - `tests/api.test.js` — Full V1 integration suite (21 sections) passing.
+- **Browser Verification:** 13-step Chromium verification under strict CSP (`script-src 'self'`, `script-src-attr 'none'`) passed with 0 console errors, 0 CSP violations, and 0 failed network requests.
+- **PostgreSQL Suite:** Still **PENDING / NOT EXECUTED** (no isolated PostgreSQL test instance configured).

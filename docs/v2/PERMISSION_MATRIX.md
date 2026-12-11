@@ -1,23 +1,38 @@
-# MyAsset V2.0 — Initial Permission Matrix (Phase 1)
+# MyAsset V2.0 — Comprehensive Permission Matrix (Phase 2)
 
-Enforced centrally on the backend by `server/policies/authorization.policy.js`, `server/middleware/auth.js`, and `server/utils/tenantScope.js`. All access is **organization-isolated** and **deny-by-default**.
+Enforced centrally on the backend (**deny-by-default**) via `server/policies/authorization.policy.js`, `server/services/responsibility.service.js`, `server/services/delegation.service.js`, and `server/utils/tenantScope.js`.
+All permissions are strictly scoped to the caller's `organization_id` (`tenantScope`). Role display names never affect backend permissions.
 
-| Resource / Action | ADMIN | OPERATIONS MANAGER | SITE / CREW SUPERVISOR | MAINTENANCE STAFF | FIELD WORKER |
+---
+
+## Permission Verbs
+- **View** | **Create** | **Update** | **Assign** | **Approve** | **Verify** | **Resolve** | **Archive** | **Configure** | **Export**
+
+---
+
+## Matrix by Resource & Operation
+
+| Resource / Operation | `ADMIN` | `OPERATIONS MANAGER` | `SITE / CREW SUPERVISOR` | `MAINTENANCE STAFF` | `FIELD WORKER` |
 |---|---|---|---|---|---|
-| **Org Config (`PUT /config`, `/apply-preset`)** | Allow (own org) | Deny (403) | Deny (403) | Deny (403) | Deny (403) |
-| **Settings (`PUT /settings`)** | Allow (own org) | Deny (403) | Deny (403) | Deny (403) | Deny (403) |
-| **Users (`GET/POST /users`, `PATCH role/status`)** | Allow (own org; last-admin protected) | Deny (403) | Deny (403) | Deny (403) | Deny (403) |
-| **Audit Logs (`GET /audit`)** | Allow (own org) | Allow (own org) | Deny (403) | Deny (403) | Deny (403) |
-| **Assets (`POST/PATCH/DELETE/restore`)** | Allow (own org) | Allow (own org) | Deny (403) | Deny (403) | Deny (403) |
-| **Assets (`GET /assets`, `GET /:id/history`)** | All in org | All in org | Assigned zones + assigned | All/Maint queue in org | Assigned/historical own only |
-| **Assignments (`POST /checkout`)** | Allow (own org) | Allow (own org) | Allow (assigned crew/zones) | Deny (403) | Deny (403) |
-| **Assignments (`POST /:id/return`)** | Allow (own org) | Allow (own org) | Allow (assigned zones) | Deny (403) | Allow (own active checkout only) |
-| **Tasks (`POST /tasks`, `DELETE`)** | Allow (own org) | Allow (own org) | Allow (assigned zones/crew) | Deny (403) | Deny (403) |
-| **Tasks (`PATCH /:id/status` -> `COMPLETED`)** | Allow (own org) | Allow (own org) | Allow (assigned zones) | Deny (403) | **Deny (403 — cannot self-approve)** |
-| **Tasks (`PATCH /:id/status` -> `IN PROGRESS` / `VERIFICATION`)** | Allow | Allow | Allow (assigned) | Deny | Allow (own assigned task only) |
-| **Checklists (`PATCH /tasks/checklist/:itemId`)** | Allow | Allow | Allow (assigned zone) | Deny | Allow (own assigned task only) |
-| **Maintenance Schedules & Completion** | Allow | Allow | View / Request | Allow | View/Submit Request only |
-| **Maintenance Requests (`PATCH /:id/status`)** | Allow | Allow | Allow (assigned zone) | Allow | Deny (403) |
-| **Alerts (`GET`, `PATCH /:id/resolve`)** | Allow (own org) | Allow (own org) | Allow (assigned zones) | Allow (maintenance-related) | Deny (403) |
-| **RFID Devices (`/rfid`)** | Allow (own org) | Allow (own org) | Deny (403) | Deny (403) | Deny (403) |
-| **Reports (`/reports/*`)** | Allow (own org) | Allow (own org) | Scoped to assigned zones | Maintenance stats only | Deny (403) |
+| **Org Config & Display Names** (`GET /config`) | View (org) | View (org) | View (org) | View (org) | View (org) |
+| **Org Config & Display Names** (`PUT /config`, `/apply-preset`, `/role-labels`) | Configure (org, audited) | Deny (403) | Deny (403) | Deny (403) | Deny (403) |
+| **Users & Roles** (`GET/POST /users`, `PATCH role/status`) | View, Create, Assign, Update (org; last-admin protected) | Deny (403) | Deny (403) | Deny (403) | Deny (403) |
+| **Audit Logs** (`GET /audit`) | View (org) | View (org) | Deny (403) | Deny (403) | Deny (403) |
+| **Location Responsibilities** (`GET /responsibilities`, `/resolve`) | View, Assign, Update (org) | View, Assign, Update (org) | View (assigned zones) | Deny (403) | Deny (403) |
+| **Temporary Delegations** (`POST/PATCH/GET /delegations`) | View, Create, Approve, Resolve/Revoke (org) | View, Create, Approve, Revoke (org ops scope) | View (own/received), Create request | Deny (403) | Deny (403) |
+| **Locations & Zones** (`GET /locations`, `GET /zones`) | View (org) | View (org) | View (assigned zones + delegated) | View (zones w/ maint assets) | View (assigned zone) |
+| **Locations & Zones** (`POST/PATCH /locations`, `/zones`) | Create, Update (org) | Create, Update (org) | Deny (403) | Deny (403) | Deny (403) |
+| **Employees** (`GET /employees`) | View (org) | View (org) | View (assigned zones + delegated) | Deny (403) | View (self only) |
+| **Employees** (`POST/PATCH /employees`) | Create, Update, Assign (org) | Create, Update, Assign (non-role fields, org) | Deny (403) | Deny (403) | Deny (403) |
+| **Assets** (`GET /assets`, `GET /:id/history`) | View (org) | View (org) | View (assigned zones + delegated) | View (maint queue / org assets) | View (own active/historical custody) |
+| **Assets** (`POST/PATCH/DELETE/restore`) | Create, Update, Archive (org) | Create, Update, Archive (org) | Deny (403) | Update condition/unsafe flag only (Phase 2.5+) | Deny (403) |
+| **Assignments** (`POST /assignments/checkout`) | Assign (org override w/ reason) | Assign (org) | Assign (assigned zones/crew + delegated) | Deny (403) | Deny (403) |
+| **Assignments** (`POST /assignments/:id/return`) | Update/Resolve (org) | Update/Resolve (org) | Update/Resolve (assigned zones + delegated) | **Deny (403)** | Update (own active custody only) |
+| **Tasks** (`GET /tasks`) | View (org) | View (org) | View (assigned zones/crew + delegated) | Deny (403) | View (own assigned tasks) |
+| **Tasks** (`POST /tasks`, `DELETE /tasks/:id`) | Create, Archive (org) | Create, Archive (org) | Create (assigned zones/crew + delegated) | Deny (403) | Deny (403) |
+| **Tasks** (`PATCH /tasks/:id/status`) | Update, Verify (`COMPLETED`) | Update, Verify (`COMPLETED`) | Update, Verify (`COMPLETED` in assigned zones + delegated) | Deny (403) | Update (`IN PROGRESS`, `VERIFICATION` on own tasks; **Deny `COMPLETED` 403**) |
+| **Task Checklists** (`PATCH /tasks/checklist/:itemId`) | Update (org) | Update (org) | Update (assigned zones + delegated) | Deny (403) | Update (own assigned task only) |
+| **Maintenance Schedules** (`GET`, `POST`, `POST /:id/complete`) | View, Create, Resolve (org) | View, Create, Approve, Resolve (org) | View, Create request (assigned zones) | View, Update, Resolve/Complete | Deny (403) |
+| **Maintenance Requests** (`GET`, `POST`, `PATCH /:id/status`) | View, Create, Approve, Resolve (org) | View, Create, Approve, Resolve (org) | View, Create, Approve/Update (assigned zones + delegated) | View, Update, Resolve (assigned/org) | View (own), Create (issue/fault report); **Deny status update (403)** |
+| **Alerts** (`GET`, `POST`, `PATCH /:id/resolve`) | View, Create, Resolve (org) | View, Create, Resolve (org) | View, Create, Resolve (assigned zones + delegated) | View, Resolve (maint-related) | Create (missing/fault report); Deny View/Resolve (403) |
+| **Reports & CSV Exports** (`GET /reports/*`) | View, Export (org) | View, Export (org) | View, Export (assigned zones) | View (maint stats only) | Deny (403) |
