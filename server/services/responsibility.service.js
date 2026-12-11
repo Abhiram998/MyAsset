@@ -94,18 +94,6 @@ class ResponsibilityService {
 
         const tx = db.transaction(async () => {
             await responsibilityRepository.deactivateZoneRole(actor.organization_id, Number(zone_id), responsibility_role);
-            if (responsibility_role === 'SUPERVISOR') {
-                await db.run(
-                    `DELETE FROM employee_zones
-                     WHERE zone_id = ? AND employee_id IN (
-                         SELECT e.id FROM employees e
-                         JOIN users u ON e.user_id = u.id
-                         JOIN roles r ON u.role_id = r.id
-                         WHERE u.organization_id = ? AND UPPER(r.name) = 'SITE / CREW SUPERVISOR'
-                     )`,
-                    [Number(zone_id), actor.organization_id]
-                );
-            }
             await auditService.record({
                 actor,
                 action: 'REMOVED_LOCATION_RESPONSIBILITY',
@@ -159,11 +147,6 @@ class ResponsibilityService {
             );
             if (assignedSup) {
                 return { resolved: true, source: 'ASSIGNED_SUPERVISOR', user: assignedSup };
-            }
-
-            const legacySup = await responsibilityRepository.findZoneSupervisorViaEmployeeZones(organizationId, Number(zoneId));
-            if (legacySup) {
-                return { resolved: true, source: 'ASSIGNED_SUPERVISOR', user: legacySup };
             }
 
             const pinnedOps = await responsibilityRepository.findActiveAssignedUser(

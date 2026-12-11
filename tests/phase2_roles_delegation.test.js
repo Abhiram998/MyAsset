@@ -347,6 +347,9 @@ async function run() {
             [zoneA.id, supA.id]
         );
         assert(histRow && histRow.ended_at, 'Removed responsibility must preserve historical ended_at record');
+        const supEmpRow = await db.get('SELECT id FROM employees WHERE user_id = ?', [supA.id]);
+        const ezPreserved = await db.get('SELECT 1 FROM employee_zones WHERE employee_id = ? AND zone_id = ?', [supEmpRow.id, zoneA.id]);
+        assert(ezPreserved, 'Removing supervisory responsibility must preserve unrelated employee_zones membership');
         const afterRem = await (await fetch(`${API}/responsibilities/resolve?zone_id=${zoneA.id}`, { headers: { Cookie: opsASess.cookie } })).json();
         assert.strictEqual(afterRem.source, 'OPS_MANAGER_FALLBACK');
         assert.strictEqual(afterRem.user.user_id, opsA.id);
