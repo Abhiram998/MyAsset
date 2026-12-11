@@ -30,3 +30,5 @@
 ### `organization_configs`, `location_types`, `work_types` (Added in Phase 1.8)
 - `organization_configs`: `organization_id` (PK/FK), `industry_preset`, `terminology_json`, `modules_json`, `policies_json`, `updated_at`.
 - `location_types` & `work_types`: Per-organization configurable types with `UNIQUE(organization_id, name)` and `is_active`.
+
+| `005_phase2_roles_and_delegation.sql` | `004_phase2_roles_and_delegation.sql` | `location_responsibilities` (with partial unique active primary index), `responsibility_delegations`, and `organization_configs.role_labels_json`. |

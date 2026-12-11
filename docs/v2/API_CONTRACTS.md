@@ -40,3 +40,14 @@ All state-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) require CSRF vali
 - `/api/v1/alerts` — `/`, `/stats`, `POST /`, `PATCH /:id/resolve`.
 - `/api/v1/reports` — `/stats`, `/analytics`, `/asset-register`, `/maintenance-history`, `/employee-activity`, `/zone-utilization` (JSON & formula-safe CSV).
 - `/api/v1/settings`, `/api/v1/rfid`, `/api/v1/gps`, `/api/v1/activity`.
+
+
+---
+
+## Phase 2 Endpoints (Flexible Supervisor, Delegation & Role Labels)
+- `GET /api/v1/responsibilities` (`ADMIN`, `OPERATIONS MANAGER`, `SITE / CREW SUPERVISOR`) — Lists active location responsibilities.
+- `GET /api/v1/responsibilities/resolve?zone_id=&operation=` — Deterministically resolves responsible user (`DELEGATION` -> `ASSIGNED_SUPERVISOR` -> `OPS_MANAGER_FALLBACK` -> `NO_ELIGIBLE_OPERATIONS_MANAGER`).
+- `POST /api/v1/responsibilities/assign` (`ADMIN`, `OPERATIONS MANAGER`) — Assigns primary Supervisor or Operations Manager to a zone (preserves historical `ended_at` records).
+- `POST /api/v1/responsibilities/remove` (`ADMIN`, `OPERATIONS MANAGER`) — Ends active responsibility assignment, reverting location to Operations Manager fallback.
+- `GET /api/v1/delegations`, `POST /api/v1/delegations`, `PATCH /api/v1/delegations/:id/revoke` (`ADMIN`, `OPERATIONS MANAGER`, `SITE / CREW SUPERVISOR`) — Scoped, time-limited, conflict-checked, audited temporary delegations.
+- `PUT /api/v1/config/role-labels`, `POST /api/v1/config/role-labels/reset` (`ADMIN`) — Configures organization-specific display names for the 5 fixed system roles.
