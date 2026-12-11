@@ -101,12 +101,21 @@
     }
     container.innerHTML = tasks.map(function (task) {
       let statusClass = 'upcoming';
-      if (task.status === 'IN PROGRESS') statusClass = 'in-progress';
-      else if (task.status === 'COMPLETED') statusClass = 'completed';
+      if (task.status === 'IN_PROGRESS' || task.status === 'IN PROGRESS' || task.status === 'CORRECTION_REQUESTED') statusClass = 'in-progress';
+      else if (task.status === 'COMPLETED' || task.status === 'VERIFIED') statusClass = 'completed';
 
-      // Field Worker can only advance ASSIGNED -> IN PROGRESS -> VERIFICATION (never self-verify COMPLETED)
-      const canAdvance = task.status === 'ASSIGNED' || task.status === 'IN PROGRESS';
-      const nextLabel = task.status === 'ASSIGNED' ? 'Start Task →' : 'Submit for Verification →';
+      const canStart = task.status === 'ASSIGNED' || task.status === 'CREATED';
+      const canOpen = ['IN_PROGRESS', 'IN PROGRESS', 'CORRECTION_REQUESTED'].includes(task.status);
+      const isSubmitted = task.status === 'SUBMITTED' || task.status === 'VERIFICATION';
+
+      let actionHtml = '<span style="font-size:11px; color:var(--status-ok-text); font-weight:700;">✓ Verified</span>';
+      if (canStart) {
+        actionHtml = '<button type="button" class="btn-field-secondary btn-advance-task" data-task-id="' + esc(task.id) + '" data-task-status="' + esc(task.status) + '">Start Task →</button>';
+      } else if (canOpen) {
+        actionHtml = '<button type="button" class="btn-field-action btn-open-task" data-task-id="' + esc(task.id) + '">' + (task.status === 'CORRECTION_REQUESTED' ? 'Fix &amp; Resubmit' : 'Evidence &amp; Submit') + '</button>';
+      } else if (isSubmitted) {
+        actionHtml = '<span style="font-size:11px; color:var(--brand-accent); font-weight:700;">⏳ Awaiting Verification</span>';
+      }
 
       return '<div class="field-card">' +
         '<div class="field-card-header"><div>' +
@@ -115,11 +124,7 @@
         '</div><span class="status-chip ' + statusClass + '">' + esc(task.status) + '</span></div>' +
         '<div class="field-card-footer">' +
         '<span class="field-card-meta">' + (task.due_date ? 'DUE ' + esc(new Date(task.due_date).toLocaleDateString()) : 'ACTIVE') + '</span>' +
-        (canAdvance
-          ? '<button type="button" class="btn-field-secondary btn-advance-task" data-task-id="' + esc(task.id) + '" data-task-status="' + esc(task.status) + '">' + nextLabel + '</button>'
-          : (task.status === 'VERIFICATION'
-              ? '<span style="font-size:11px; color:var(--brand-accent); font-weight:700;">⏳ Awaiting Verification</span>'
-              : '<span style="font-size:11px; color:var(--status-ok-text); font-weight:700;">✓ Verified</span>')) +
+        actionHtml +
         '</div></div>';
     }).join('');
   }
@@ -144,28 +149,77 @@
     }
   }
 
-  async function advanceTaskStatus(taskId, currentStatus) {
-    const nextMap = { 'ASSIGNED': 'IN PROGRESS', 'IN PROGRESS': 'VERIFICATION' };
-    const nextStatus = nextMap[currentStatus];
-    if (!nextStatus) return;
-    if (!confirm('Advance task lifecycle to "' + nextStatus + '"?')) return;
-
+  async function advanceTaskStatus(taskId) {
     try {
       const res = await fetch('/api/v1/tasks/' + encodeURIComponent(taskId) + '/status', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: nextStatus })
+        body: JSON.stringify({ status: 'IN_PROGRESS' })
       });
       if (res.ok) {
-        window.showToast('Task advanced to ' + nextStatus, 'success');
+        window.showToast('Task started', 'success');
         await loadFieldData();
       } else {
         const err = await res.json();
-        window.showToast(err.error || 'Failed to update task status', 'error');
+        window.showToast(err.error || 'Failed to start task', 'error');
       }
     } catch (_) {
-      window.showToast('Error updating task', 'error');
+      if (window.MyAssetOfflineWork && currentUser) {
+        await window.MyAssetOfflineWork.enqueueEvent({
+          user_id: currentUser.id,
+          employee_id: currentUser.employee_id,
+          task_id: taskId,
+          event_type: 'TASK_START'
+        });
+        window.showToast('Offline: Task start queued for sync', 'info');
+        await refreshOfflineWorkUI();
+      }
     }
+  }
+
+  async function openFieldTaskModal(taskId) {
+    const res = await fetch('/api/v1/tasks/' + encodeURIComponent(taskId));
+    if (!res.ok) return;
+    const t = await res.json();
+    document.getElementById('fieldTaskSubmitId').value = t.id;
+    document.getElementById('fieldTaskModalTitle').textContent = t.title;
+    document.getElementById('fieldTaskModalDesc').textContent = t.description || 'Complete required checks and submit evidence.';
+    document.getElementById('fieldTaskNotes').value = '';
+    document.getElementById('fieldTaskQrToken').value = '';
+
+    const corrBanner = document.getElementById('fieldTaskCorrectionBanner');
+    const latestHist = (t.verification_history || [])[0];
+    if (t.status === 'CORRECTION_REQUESTED' && latestHist) {
+      corrBanner.style.display = 'block';
+      corrBanner.innerHTML = '<strong>Correction Requested:</strong> ' + esc(latestHist.notes);
+    } else {
+      corrBanner.style.display = 'none';
+    }
+
+    const chkBox = document.getElementById('fieldTaskChecklists');
+    chkBox.innerHTML = (t.checklists || []).map(function (c) {
+      return '<label style="display:flex; align-items:center; gap:8px; font-size:12.5px; margin-bottom:6px;">' +
+        '<input type="checkbox" class="field-chk-item" data-chk-id="' + esc(c.id) + '" ' + (c.is_completed ? 'checked' : '') + '>' +
+        '<span>' + esc(c.item_text) + '</span></label>';
+    }).join('') || '';
+
+    const evBox = document.getElementById('fieldTaskEvidenceList');
+    evBox.innerHTML = (t.evidence || []).map(function (ev) {
+      return '<div>📎 ' + esc(ev.original_filename || ev.file_path) + ' (' + esc(ev.evidence_type || 'PHOTO') + ')</div>';
+    }).join('') || '<span style="color:var(--text-secondary);">No files uploaded yet.</span>';
+
+    document.getElementById('fieldTaskModal').style.display = 'flex';
+  }
+
+  async function refreshOfflineWorkUI() {
+    const bar = document.getElementById('offlineWorkQueueBar');
+    const txt = document.getElementById('offlineWorkQueueText');
+    if (!bar || !txt || !window.MyAssetOfflineWork || !currentUser) return;
+    const all = await window.MyAssetOfflineWork.listEvents(currentUser.id);
+    const pending = all.filter(function (e) { return e.sync_status === 'PENDING'; });
+    if (pending.length === 0) { bar.style.display = 'none'; return; }
+    bar.style.display = 'flex';
+    txt.textContent = 'Pending Work Sync: ' + pending.length;
   }
 
   document.getElementById('reportIssueQuickBtn')?.addEventListener('click', function () {
@@ -216,8 +270,103 @@
     if (btn) returnFieldAsset(btn.dataset.assignmentId, btn.dataset.assetName);
   });
   document.getElementById('tasksContainer')?.addEventListener('click', function (e) {
-    const btn = e.target.closest('.btn-advance-task');
-    if (btn) advanceTaskStatus(btn.dataset.taskId, btn.dataset.taskStatus);
+    const btnAdv = e.target.closest('.btn-advance-task');
+    if (btnAdv) { advanceTaskStatus(btnAdv.dataset.taskId); return; }
+    const btnOpen = e.target.closest('.btn-open-task');
+    if (btnOpen) { openFieldTaskModal(btnOpen.dataset.taskId); }
+  });
+
+  document.getElementById('closeFieldTaskModalBtn')?.addEventListener('click', function () {
+    document.getElementById('fieldTaskModal').style.display = 'none';
+  });
+
+  document.getElementById('fieldTaskChecklists')?.addEventListener('change', async function (e) {
+    const chk = e.target.closest('.field-chk-item');
+    if (!chk) return;
+    const itemId = chk.dataset.chkId;
+    try {
+      await fetch('/api/v1/tasks/checklists/' + encodeURIComponent(itemId), {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ is_completed: chk.checked })
+      });
+    } catch (_) {
+      if (window.MyAssetOfflineWork && currentUser) {
+        await window.MyAssetOfflineWork.enqueueEvent({
+          user_id: currentUser.id,
+          employee_id: currentUser.employee_id,
+          task_id: document.getElementById('fieldTaskSubmitId').value,
+          event_type: 'CHECKLIST_TOGGLE',
+          checklist_item_id: Number(itemId),
+          is_completed: chk.checked
+        });
+        await refreshOfflineWorkUI();
+      }
+    }
+  });
+
+  document.getElementById('btnUploadEvidence')?.addEventListener('click', async function () {
+    const taskId = document.getElementById('fieldTaskSubmitId').value;
+    const fileInput = document.getElementById('fieldEvidenceFile');
+    const file = fileInput && fileInput.files && fileInput.files[0];
+    if (!file) { window.showToast?.('Select a file first', 'error'); return; }
+    const form = new FormData();
+    form.append('evidence_type', document.getElementById('fieldEvidenceType').value);
+    form.append('file', file);
+    const res = await fetch('/api/v1/tasks/' + encodeURIComponent(taskId) + '/evidence/upload', {
+      method: 'POST',
+      body: form
+    });
+    if (res.ok) {
+      window.showToast?.('Evidence uploaded', 'success');
+      fileInput.value = '';
+      await openFieldTaskModal(taskId);
+    } else {
+      const d = await res.json().catch(function () { return {}; });
+      window.showToast?.(d.error || 'Upload failed', 'error');
+    }
+  });
+
+  document.getElementById('fieldTaskSubmitForm')?.addEventListener('submit', async function (e) {
+    e.preventDefault();
+    const taskId = document.getElementById('fieldTaskSubmitId').value;
+    const payload = {
+      completion_notes: document.getElementById('fieldTaskNotes').value.trim(),
+      qr_token: document.getElementById('fieldTaskQrToken').value.trim() || undefined
+    };
+    try {
+      const res = await fetch('/api/v1/tasks/' + encodeURIComponent(taskId) + '/submit', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+      });
+      if (res.ok) {
+        window.showToast?.('Task submitted for verification', 'success');
+        document.getElementById('fieldTaskModal').style.display = 'none';
+        await loadFieldData();
+      } else {
+        const d = await res.json().catch(function () { return {}; });
+        window.showToast?.(d.error || 'Submission failed', 'error');
+      }
+    } catch (_) {
+      if (window.MyAssetOfflineWork && currentUser) {
+        await window.MyAssetOfflineWork.enqueueEvent({
+          user_id: currentUser.id,
+          employee_id: currentUser.employee_id,
+          task_id: Number(taskId),
+          event_type: 'TASK_SUBMIT',
+          payload
+        });
+        document.getElementById('fieldTaskModal').style.display = 'none';
+        window.showToast?.('Offline: Submission queued for sync', 'info');
+        await refreshOfflineWorkUI();
+      }
+    }
+  });
+
+  document.getElementById('btnSyncOfflineWork')?.addEventListener('click', async function () {
+    if (!window.MyAssetOfflineWork || !currentUser) return;
+    const r = await window.MyAssetOfflineWork.syncPending(currentUser.id);
+    window.showToast?.('Synced ' + r.synced + ' work event(s), ' + r.rejected + ' rejected', 'info');
+    await refreshOfflineWorkUI();
+    await loadFieldData();
   });
 
   function renderScheduleSummary(schedules) {

@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MyAsset — Work Orders &amp; Verification</title>
+<link rel="stylesheet" href="../css/tokens.css">
+<link rel="stylesheet" href="../css/app-shell.css">
+<style>
+  .modal-overlay {
+    position: fixed; inset: 0; background: rgba(18, 24, 20, 0.55); backdrop-filter: blur(4px);
+    display: none; align-items: center; justify-content: center; z-index: 1000; padding: 20px;
+  }
+  .modal-overlay.open { display: flex; }
+  .modal-card {
+    background: var(--panel-bg); border-radius: var(--radius-lg); border: 1px solid rgba(255,255,255,0.9);
+    box-shadow: 10px 16px 36px var(--shadow-dark); width: 100%; max-width: 580px; max-height: 90vh;
+    overflow-y: auto; padding: 24px;
+  }
+  .modal-field { margin-bottom: 12px; }
+  .modal-field label { display: block; font-size: 12px; font-weight: 600; color: var(--text-secondary); margin-bottom: 4px; }
+  .progress-track { height: 8px; border-radius: 99px; background: rgba(0,0,0,0.08); overflow: hidden; margin-top: 6px; }
+  .progress-fill { height: 100%; background: var(--emerald-deep); transition: width 0.25s ease; }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <aside class="app-sidebar" id="appSidebar" aria-label="Sidebar"></aside>
+  <div class="app-main">
+    <header class="app-topbar">
+      <button type="button" class="app-icon-btn app-menu-btn" id="appMenuBtn" aria-label="Open navigation"><svg viewBox="0 0 24 24" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg></button>
+      <div class="app-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg><input type="text" id="woSearchInput" placeholder="Search work orders or tasks..."></div>
+      <div class="app-topbar-actions">
+        <a href="alerts.html" class="app-icon-btn" aria-label="Alerts"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg></a>
+        <div class="app-user" id="appUser" hidden><span class="app-avatar" aria-hidden="true"></span><span class="app-user-name"></span></div>
+        <button type="button" class="pill-btn pill-btn-emerald app-cta" id="topCreateWoBtn" style="display:none;"><span class="app-cta-icon">+</span><span class="app-cta-label">New Work Order</span></button>
+      </div>
+    </header>
+
+    <main class="page-content">
+      <div style="display:flex; justify-content:space-between; align-items:flex-end; margin-bottom:18px; flex-wrap:wrap; gap:12px;">
+        <div>
+          <h1 style="font-size:26px; font-weight:800;">Work Orders &amp; Verification</h1>
+          <p style="font-size:13.5px; color:var(--text-secondary); margin-top:2px;">Plan work orders, distribute tasks, and verify completion evidence.</p>
+        </div>
+        <button type="button" class="pill-btn pill-btn-emerald" id="pageCreateWoBtn" style="display:none;">+ New Work Order</button>
+      </div>
+
+      <!-- PROGRESS KPI SUMMARY -->
+      <div id="woProgressKpis" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(145px, 1fr)); gap:12px; margin-bottom:20px;"></div>
+
+      <!-- TABS -->
+      <div style="display:flex; gap:8px; margin-bottom:18px; flex-wrap:wrap;">
+        <button type="button" class="pill-btn pill-btn-emerald wo-tab-btn" data-wo-tab="orders">📋 Work Orders</button>
+        <button type="button" class="pill-btn pill-btn-light wo-tab-btn" data-wo-tab="tasks">✅ Tasks &amp; Verification</button>
+        <button type="button" class="pill-btn pill-btn-light wo-tab-btn" data-wo-tab="exceptions">⚠️ Exceptions</button>
+      </div>
+
+      <!-- WORK ORDERS PANEL -->
+      <div id="wo-panel-orders" style="display:flex; flex-direction:column; gap:14px;"></div>
+
+      <!-- TASKS & VERIFICATION PANEL -->
+      <div id="wo-panel-tasks" style="display:none;">
+        <div class="neu-panel" style="padding:0; overflow-x:auto;">
+          <table style="width:100%; border-collapse:collapse; font-size:13px;">
+            <thead>
+              <tr style="background:rgba(234,230,220,0.4); text-align:left; font-size:11.5px; color:var(--text-secondary); text-transform:uppercase;">
+                <th style="padding:12px 16px;">Task</th>
+                <th style="padding:12px 16px;">Assignee</th>
+                <th style="padding:12px 16px;">Zone / Asset</th>
+                <th style="padding:12px 16px;">Status</th>
+                <th style="padding:12px 16px;">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="woTasksTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- EXCEPTIONS PANEL -->
+      <div id="wo-panel-exceptions" style="display:none;">
+        <div class="neu-panel" style="padding:0; overflow-x:auto;">
+          <table style="width:100%; border-collapse:collapse; font-size:13px;">
+            <thead>
+              <tr style="background:rgba(234,230,220,0.4); text-align:left; font-size:11.5px; color:var(--text-secondary); text-transform:uppercase;">
+                <th style="padding:12px 16px;">Type</th>
+                <th style="padding:12px 16px;">Work Order / Task</th>
+                <th style="padding:12px 16px;">Reason</th>
+                <th style="padding:12px 16px;">Status</th>
+                <th style="padding:12px 16px;">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="woExceptionsTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- CREATE WORK ORDER MODAL -->
+<div class="modal-overlay" id="createWoModal">
+  <div class="modal-card">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+      <h3 style="font-size:18px; font-weight:800;">Create Work Order</h3>
+      <button type="button" data-close-wo style="border:none; background:none; font-size:20px; cursor:pointer;">✕</button>
+    </div>
+    <form id="createWoForm">
+      <div class="modal-field"><label>Title *</label><div class="neu-inset" style="padding:8px 12px;"><input type="text" id="woTitleInput" required style="border:none; background:transparent; width:100%; outline:none;"></div></div>
+      <div class="modal-field"><label>Description</label><div class="neu-inset" style="padding:8px 12px;"><input type="text" id="woDescInput" style="border:none; background:transparent; width:100%; outline:none;"></div></div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+        <div class="modal-field"><label>Zone / Site</label><select id="woZoneSelect" class="filter-select" style="width:100%;"><option value="">— Any —</option></select></div>
+        <div class="modal-field"><label>Priority</label><select id="woPrioritySelect" class="filter-select" style="width:100%;"><option value="LOW">LOW</option><option value="MEDIUM" selected>MEDIUM</option><option value="HIGH">HIGH</option><option value="URGENT">URGENT</option></select></div>
+      </div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+        <div class="modal-field"><label>Work Type</label><select id="woTypeSelect" class="filter-select" style="width:100%;"><option value="">— General —</option></select></div>
+        <div class="modal-field"><label>Due Date</label><div class="neu-inset" style="padding:8px 12px;"><input type="datetime-local" id="woDueInput" style="border:none; background:transparent; width:100%; outline:none;"></div></div>
+      </div>
+      <div class="modal-field">
+        <label>Required Completion Evidence</label>
+        <div style="display:flex; gap:12px; flex-wrap:wrap; font-size:12.5px; padding:8px; background:var(--status-neutral-bg); border-radius:10px;">
+          <label style="display:flex; align-items:center; gap:4px;"><input type="checkbox" id="reqNotes" checked> Notes</label>
+          <label style="display:flex; align-items:center; gap:4px;"><input type="checkbox" id="reqChecklist"> Checklist</label>
+          <label style="display:flex; align-items:center; gap:4px;"><input type="checkbox" id="reqPhoto"> Photo</label>
+          <label style="display:flex; align-items:center; gap:4px;"><input type="checkbox" id="reqQr"> QR Confirm</label>
+        </div>
+      </div>
+      <div style="display:flex; gap:10px; margin-top:16px;">
+        <button type="submit" class="pill-btn pill-btn-emerald" style="flex:1; justify-content:center;">Create Work Order</button>
+        <button type="button" class="pill-btn pill-btn-light" data-close-wo>Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- DISTRIBUTE TASK MODAL -->
+<div class="modal-overlay" id="distributeTaskModal">
+  <div class="modal-card">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+      <h3 style="font-size:18px; font-weight:800;">Distribute Task</h3>
+      <button type="button" data-close-dist style="border:none; background:none; font-size:20px; cursor:pointer;">✕</button>
+    </div>
+    <form id="distributeTaskForm">
+      <input type="hidden" id="distWoId">
+      <div class="modal-field"><label>Task Title *</label><div class="neu-inset" style="padding:8px 12px;"><input type="text" id="distTitleInput" required style="border:none; background:transparent; width:100%; outline:none;"></div></div>
+      <div class="modal-field"><label>Instructions</label><div class="neu-inset" style="padding:8px 12px;"><input type="text" id="distDescInput" style="border:none; background:transparent; width:100%; outline:none;"></div></div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+        <div class="modal-field"><label>Assign Employee *</label><select id="distEmpSelect" class="filter-select" required style="width:100%;"></select></div>
+        <div class="modal-field"><label>Asset (Optional)</label><select id="distAssetSelect" class="filter-select" style="width:100%;"><option value="">— None —</option></select></div>
+      </div>
+      <div class="modal-field"><label>Checklist Items (comma-separated)</label><div class="neu-inset" style="padding:8px 12px;"><input type="text" id="distChecklistInput" placeholder="e.g. Inspect seal, Log pressure" style="border:none; background:transparent; width:100%; outline:none;"></div></div>
+      <div style="display:flex; gap:10px; margin-top:16px;">
+        <button type="submit" class="pill-btn pill-btn-emerald" style="flex:1; justify-content:center;">Assign Task</button>
+        <button type="button" class="pill-btn pill-btn-light" data-close-dist>Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- VERIFY SUBMISSION MODAL -->
+<div class="modal-overlay" id="verifyTaskModal">
+  <div class="modal-card">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+      <h3 style="font-size:18px; font-weight:800;" id="verifyTaskTitle">Task Submission</h3>
+      <button type="button" data-close-verify style="border:none; background:none; font-size:20px; cursor:pointer;">✕</button>
+    </div>
+    <div id="verifyTaskDetails" style="font-size:13px; margin-bottom:14px;"></div>
+    <form id="verifyTaskForm">
+      <input type="hidden" id="verifyTaskId">
+      <div class="modal-field"><label>Verification / Correction Notes *</label><div class="neu-inset" style="padding:8px 12px;"><input type="text" id="verifyNotesInput" required placeholder="Document review notes..." style="border:none; background:transparent; width:100%; outline:none;"></div></div>
+      <div style="display:flex; gap:10px; margin-top:16px;">
+        <button type="button" class="pill-btn pill-btn-emerald" id="btnApproveTask" style="flex:1; justify-content:center;">✅ Verify &amp; Complete</button>
+        <button type="button" class="pill-btn pill-btn-light" id="btnRejectTask" style="flex:1; justify-content:center;">↩ Request Correction</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script src="../js/core.js"></script>
+<script src="../js/pages/work-orders.js"></script>
+<script src="../js/shell.js"></script>
+</body>
+</html>

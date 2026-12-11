@@ -347,8 +347,12 @@
 
       <div id="secTasks">
         <div class="section-title">
-          <span>My Work Orders</span>
+          <span>My Work Orders &amp; Tasks</span>
           <span class="section-badge" id="taskCountBadge">0 Tasks</span>
+        </div>
+        <div id="offlineWorkQueueBar" style="display:none; margin-bottom:10px; padding:8px 12px; border-radius:12px; background:rgba(230,162,26,0.15); justify-content:space-between; align-items:center; font-size:12px;">
+          <span id="offlineWorkQueueText">Pending Work Sync: 0</span>
+          <button type="button" class="btn-field-secondary" id="btnSyncOfflineWork" style="padding:4px 10px; font-size:11px;">🔄 Sync Work</button>
         </div>
         <div id="tasksContainer">
           <div style="color: var(--text-secondary); font-size: 13px; text-align: center; padding: 20px;">Loading tasks...</div>
@@ -422,8 +426,48 @@
     </div>
   </div>
 
+    <!-- TASK DETAIL, EVIDENCE & SUBMISSION MODAL -->
+    <div id="fieldTaskModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.55); z-index:1000; align-items:center; justify-content:center; padding:16px;">
+      <div class="field-card" style="width:100%; max-width:410px; max-height:88vh; overflow-y:auto; margin:0;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+          <h3 id="fieldTaskModalTitle" style="margin:0; font-size:16px;">Task Details</h3>
+          <button type="button" id="closeFieldTaskModalBtn" style="border:none; background:none; font-size:18px; cursor:pointer;">✕</button>
+        </div>
+        <div id="fieldTaskCorrectionBanner" style="display:none; padding:10px; border-radius:10px; background:rgba(220,38,38,0.1); color:#991b1b; font-size:12px; margin-bottom:10px;"></div>
+        <p id="fieldTaskModalDesc" style="font-size:12.5px; color:var(--text-secondary); margin:0 0 12px 0;"></p>
+        <div id="fieldTaskChecklists" style="margin-bottom:12px;"></div>
+        <div style="margin-bottom:12px; padding:10px; border-radius:10px; background:rgba(0,91,79,0.05);">
+          <div style="font-size:12px; font-weight:700; margin-bottom:6px;">Evidence Upload</div>
+          <div id="fieldTaskEvidenceList" style="font-size:11.5px; margin-bottom:8px;"></div>
+          <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+            <select id="fieldEvidenceType" style="padding:6px; border-radius:8px; border:1px solid #ccc; font-size:11.5px;">
+              <option value="PHOTO">Photo</option>
+              <option value="BEFORE_PHOTO">Before Photo</option>
+              <option value="AFTER_PHOTO">After Photo</option>
+              <option value="DOCUMENT">Document</option>
+            </select>
+            <input type="file" id="fieldEvidenceFile" accept="image/png,image/jpeg,image/webp,application/pdf,.txt,.csv" style="flex:1; font-size:11px;">
+            <button type="button" class="btn-field-secondary" id="btnUploadEvidence" style="padding:5px 10px; font-size:11px;">Upload</button>
+          </div>
+        </div>
+        <form id="fieldTaskSubmitForm">
+          <input type="hidden" id="fieldTaskSubmitId">
+          <div style="margin-bottom:8px;">
+            <label style="font-size:12px; font-weight:600; display:block; margin-bottom:4px;">Completion Notes</label>
+            <input type="text" id="fieldTaskNotes" placeholder="Describe completed work..." style="width:100%; box-sizing:border-box; padding:8px 10px; border-radius:10px; border:1px solid #ccc;">
+          </div>
+          <div style="margin-bottom:12px;">
+            <label style="font-size:12px; font-weight:600; display:block; margin-bottom:4px;">QR Confirmation Token (if required)</label>
+            <input type="text" id="fieldTaskQrToken" placeholder="Optional asset QR token" style="width:100%; box-sizing:border-box; padding:8px 10px; border-radius:10px; border:1px solid #ccc;">
+          </div>
+          <button type="submit" class="btn-field-action" id="btnSubmitTaskWork" style="width:100%;">Submit for Verification</button>
+        </form>
+      </div>
+    </div>
+
 <script src="../js/core.js"></script>
 <script src="../js/offline-attendance.js"></script>
+<script src="../js/offline-work.js"></script>
 <script src="../js/pages/field.js"></script>
 </body>
 </html>
