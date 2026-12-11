@@ -22,7 +22,7 @@ const DEFAULT_MODULES = Object.freeze({
 });
 
 const DEFAULT_POLICIES = Object.freeze({
-    attendance: { mode: 'manual', gps_radius_meters: 150, require_checkout: true },
+    attendance: { mode: 'manual', gps_radius_meters: 150, gps_accuracy_tolerance_meters: 200, require_checkout: true, allow_breaks: true, retention_days: 365 },
     work_verification: { require_evidence: false, allowed_evidence_types: ['checklist', 'notes', 'photo'], allow_self_approval: false },
     maintenance: { block_unsafe_allocation: true, require_safety_check: true },
     asset_security: { ble_enabled: false, signal_loss_grace_seconds: 120, require_transfer_approval: true }

@@ -6,6 +6,8 @@ class EmployeeController {
             const filters = {
                 search: req.query.search,
                 status: req.query.status,
+                employment_status: req.query.employment_status,
+                availability_status: req.query.availability_status,
                 role: req.query.role
             };
             const employees = await employeeRepository.findAll(req.user, filters);

@@ -67,13 +67,49 @@ class ZoneRepository {
 
     async create(zoneData) {
         const db = connect();
-        const { location_id, name, description } = zoneData;
+        const { location_id, name, description, latitude, longitude, geofence_radius_m, attendance_policy_override } = zoneData;
         const result = await db.prepare(`
-            INSERT INTO zones (location_id, name, description)
-            VALUES (?, ?, ?)
-        `).run(location_id, name.trim(), description ? description.trim() : null);
+            INSERT INTO zones (location_id, name, description, latitude, longitude, geofence_radius_m, attendance_policy_override)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        `).run(
+            location_id,
+            name.trim(),
+            description ? description.trim() : null,
+            latitude !== undefined && latitude !== null && latitude !== '' ? Number(latitude) : null,
+            longitude !== undefined && longitude !== null && longitude !== '' ? Number(longitude) : null,
+            geofence_radius_m !== undefined && geofence_radius_m !== null && geofence_radius_m !== '' ? Number(geofence_radius_m) : 150,
+            attendance_policy_override ? (typeof attendance_policy_override === 'string' ? attendance_policy_override : JSON.stringify(attendance_policy_override)) : null
+        );
         
         return result.lastInsertRowid;
+    }
+
+    async update(id, orgId, updates) {
+        const db = connect();
+        const existing = await this.findById(id, { organization_id: orgId });
+        if (!existing) return false;
+        const { name, description, latitude, longitude, geofence_radius_m, attendance_policy_override } = updates;
+        await db.prepare(`
+            UPDATE zones
+            SET name = COALESCE(?, name),
+                description = COALESCE(?, description),
+                latitude = ?,
+                longitude = ?,
+                geofence_radius_m = COALESCE(?, geofence_radius_m),
+                attendance_policy_override = ?
+            WHERE id = ?
+        `).run(
+            name !== undefined ? String(name).trim() : null,
+            description !== undefined ? (description ? String(description).trim() : null) : null,
+            latitude !== undefined ? (latitude === null || latitude === '' ? null : Number(latitude)) : existing.latitude,
+            longitude !== undefined ? (longitude === null || longitude === '' ? null : Number(longitude)) : existing.longitude,
+            geofence_radius_m !== undefined && geofence_radius_m !== '' ? Number(geofence_radius_m) : null,
+            attendance_policy_override !== undefined
+                ? (attendance_policy_override === null ? null : (typeof attendance_policy_override === 'string' ? attendance_policy_override : JSON.stringify(attendance_policy_override)))
+                : existing.attendance_policy_override,
+            Number(id)
+        );
+        return true;
     }
 }
 

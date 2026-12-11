@@ -50,6 +50,14 @@ class EmployeeRepository {
             query += ` AND e.status = ?`;
             params.push(filters.status);
         }
+        if (filters.employment_status) {
+            query += ` AND e.employment_status = ?`;
+            params.push(filters.employment_status);
+        }
+        if (filters.availability_status) {
+            query += ` AND e.availability_status = ?`;
+            params.push(filters.availability_status);
+        }
         if (filters.role) {
             query += ` AND r.name = ?`;
             params.push(filters.role);
@@ -115,7 +123,11 @@ class EmployeeRepository {
 
     async create(employeeData, user) {
         const db = connect();
-        let { first_name, last_name, status, email, password, role_id, role_name, zone_ids, zone_id } = employeeData;
+        let { first_name, last_name, status, employment_status, availability_status, phone, notes, email, password, role_id, role_name, zone_ids, zone_id, start_date, end_date } = employeeData;
+        const allowedEmpStatus = new Set(['ACTIVE', 'ON_LEAVE', 'INACTIVE', 'TERMINATED']);
+        const allowedAvailStatus = new Set(['AVAILABLE', 'ASSIGNED', 'UNAVAILABLE']);
+        const cleanEmpStatus = allowedEmpStatus.has(String(employment_status || '').toUpperCase()) ? String(employment_status).toUpperCase() : 'ACTIVE';
+        const cleanAvailStatus = allowedAvailStatus.has(String(availability_status || '').toUpperCase()) ? String(availability_status).toUpperCase() : 'AVAILABLE';
 
         let employeeId;
         const tx = db.transaction(async () => {
@@ -152,9 +164,9 @@ class EmployeeRepository {
             }
 
             const empRes = await db.prepare(`
-                INSERT INTO employees (user_id, organization_id, first_name, last_name, status)
-                VALUES (?, ?, ?, ?, ?)
-            `).run(userId, user.organization_id, first_name, last_name, status || 'ACTIVE');
+                INSERT INTO employees (user_id, organization_id, first_name, last_name, status, employment_status, availability_status, phone, notes, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+            `).run(userId, user.organization_id, first_name, last_name, status || 'ACTIVE', cleanEmpStatus, cleanAvailStatus, phone || null, notes || null);
 
             employeeId = empRes.lastInsertRowid;
 
@@ -165,14 +177,19 @@ class EmployeeRepository {
                 targets.push(zone_id);
             }
 
+            const activeVal = db.isPostgres ? true : 1;
             for (const zid of targets) {
                 if (zid) {
                     await assertZoneInOrg(db, zid, user.organization_id);
                     await db.prepare(`
-                        INSERT INTO employee_zones (employee_id, zone_id)
-                        VALUES (?, ?)
+                        INSERT INTO employee_zones (employee_id, zone_id, start_date, end_date, is_active, assigned_by_user_id, created_at)
+                        VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
                         ON CONFLICT DO NOTHING
-                    `).run(employeeId, Number(zid));
+                    `).run(employeeId, Number(zid), start_date || null, end_date || null, activeVal, user.id);
+                    await db.prepare(`
+                        INSERT INTO employee_location_history (organization_id, employee_id, zone_id, action, start_date, end_date, changed_by_user_id, reason)
+                        VALUES (?, ?, ?, 'ASSIGNED', ?, ?, ?, 'Initial location assignment')
+                    `).run(user.organization_id, employeeId, Number(zid), start_date || null, end_date || null, user.id);
                 }
             }
         });
@@ -183,7 +200,11 @@ class EmployeeRepository {
 
     async update(id, employeeData, user) {
         const db = connect();
-        const { first_name, last_name, status, role_id, role_name, zone_ids, zone_id } = employeeData;
+        const { first_name, last_name, status, employment_status, availability_status, phone, notes, role_id, role_name, zone_ids, zone_id, start_date, end_date, reason } = employeeData;
+        const allowedEmpStatus = new Set(['ACTIVE', 'ON_LEAVE', 'INACTIVE', 'TERMINATED']);
+        const allowedAvailStatus = new Set(['AVAILABLE', 'ASSIGNED', 'UNAVAILABLE']);
+        const cleanEmpStatus = employment_status && allowedEmpStatus.has(String(employment_status).toUpperCase()) ? String(employment_status).toUpperCase() : null;
+        const cleanAvailStatus = availability_status && allowedAvailStatus.has(String(availability_status).toUpperCase()) ? String(availability_status).toUpperCase() : null;
 
         const employee = await this.findById(id, user);
         if (!employee) return false;
@@ -193,9 +214,14 @@ class EmployeeRepository {
                 UPDATE employees
                 SET first_name = COALESCE(?, first_name),
                     last_name = COALESCE(?, last_name),
-                    status = COALESCE(?, status)
+                    status = COALESCE(?, status),
+                    employment_status = COALESCE(?, employment_status),
+                    availability_status = COALESCE(?, availability_status),
+                    phone = COALESCE(?, phone),
+                    notes = COALESCE(?, notes),
+                    updated_at = CURRENT_TIMESTAMP
                 WHERE id = ? AND organization_id = ?
-            `).run(first_name || null, last_name || null, status || null, id, user.organization_id);
+            `).run(first_name || null, last_name || null, status || null, cleanEmpStatus, cleanAvailStatus, phone !== undefined ? phone : null, notes !== undefined ? notes : null, id, user.organization_id);
 
             // Update user role if user account exists and caller has ADMIN permission
             if (employee.user_id && user.role_name === 'ADMIN') {
@@ -234,14 +260,31 @@ class EmployeeRepository {
                         await assertZoneInOrg(db, zid, user.organization_id);
                     }
                 }
+                const prevZones = await db.prepare('SELECT zone_id FROM employee_zones WHERE employee_id = ?').all(id);
+                const prevSet = new Set(prevZones.map(z => Number(z.zone_id)));
+                const nextSet = new Set(targets.filter(Boolean).map(Number));
+
                 await db.prepare('DELETE FROM employee_zones WHERE employee_id = ?').run(id);
-                for (const zid of targets) {
-                    if (zid) {
+                const activeVal = db.isPostgres ? true : 1;
+                for (const zid of nextSet) {
+                    await db.prepare(`
+                        INSERT INTO employee_zones (employee_id, zone_id, start_date, end_date, is_active, assigned_by_user_id, created_at)
+                        VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                        ON CONFLICT DO NOTHING
+                    `).run(id, zid, start_date || null, end_date || null, activeVal, user.id);
+                    if (!prevSet.has(zid)) {
                         await db.prepare(`
-                            INSERT INTO employee_zones (employee_id, zone_id)
-                            VALUES (?, ?)
-                            ON CONFLICT DO NOTHING
-                        `).run(id, Number(zid));
+                            INSERT INTO employee_location_history (organization_id, employee_id, zone_id, action, start_date, end_date, changed_by_user_id, reason)
+                            VALUES (?, ?, ?, 'ASSIGNED', ?, ?, ?, ?)
+                        `).run(user.organization_id, id, zid, start_date || null, end_date || null, user.id, reason || 'Location assignment updated');
+                    }
+                }
+                for (const oldZid of prevSet) {
+                    if (!nextSet.has(oldZid)) {
+                        await db.prepare(`
+                            INSERT INTO employee_location_history (organization_id, employee_id, zone_id, action, changed_by_user_id, reason)
+                            VALUES (?, ?, ?, 'UNASSIGNED', ?, ?)
+                        `).run(user.organization_id, id, oldZid, user.id, reason || 'Location assignment updated');
                     }
                 }
             }

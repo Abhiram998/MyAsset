@@ -47,7 +47,7 @@ class ZoneController {
 
     async createZone(req, res) {
         try {
-            const { location_id, location_name, facility_name, name, description, address } = req.body;
+            const { location_id, location_name, facility_name, name, description, address, latitude, longitude, geofence_radius_m, attendance_policy_override } = req.body;
             
             if (!name || typeof name !== 'string' || !name.trim()) {
                 return res.status(400).json({ error: 'Zone name is required' });
@@ -87,13 +87,50 @@ class ZoneController {
                 organization_id: req.user.organization_id,
                 location_id: resolvedLocationId,
                 name: name.trim(),
-                description: description ? description.trim() : null
+                description: description ? description.trim() : null,
+                latitude,
+                longitude,
+                geofence_radius_m,
+                attendance_policy_override
             });
 
             const activityService = require('../services/activity.service');
             activityService.logActivity(req.user, 'CREATED_ZONE', null, null, id, `Created zone ${name.trim()}`);
 
             res.status(201).json({ id, location_id: resolvedLocationId, message: 'Zone created successfully' });
+        } catch (error) {
+            res.status(500).json({ error: error.message });
+        }
+    }
+
+    async updateZone(req, res) {
+        try {
+            const { name, description, latitude, longitude, geofence_radius_m, attendance_policy_override } = req.body || {};
+            if (latitude !== undefined && latitude !== null && latitude !== '') {
+                const lat = Number(latitude);
+                if (!Number.isFinite(lat) || lat < -90 || lat > 90) {
+                    return res.status(400).json({ error: 'Latitude must be between -90 and 90' });
+                }
+            }
+            if (longitude !== undefined && longitude !== null && longitude !== '') {
+                const lng = Number(longitude);
+                if (!Number.isFinite(lng) || lng < -180 || lng > 180) {
+                    return res.status(400).json({ error: 'Longitude must be between -180 and 180' });
+                }
+            }
+            if (geofence_radius_m !== undefined && geofence_radius_m !== null && geofence_radius_m !== '') {
+                const rad = Number(geofence_radius_m);
+                if (!Number.isFinite(rad) || rad < 10 || rad > 50000) {
+                    return res.status(400).json({ error: 'geofence_radius_m must be between 10 and 50000 meters' });
+                }
+            }
+            const updated = await zoneRepository.update(req.params.id, req.user.organization_id, {
+                name, description, latitude, longitude, geofence_radius_m, attendance_policy_override
+            });
+            if (!updated) {
+                return res.status(404).json({ error: 'Zone not found or access denied' });
+            }
+            res.json({ message: 'Zone updated successfully' });
         } catch (error) {
             res.status(500).json({ error: error.message });
         }

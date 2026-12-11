@@ -61,6 +61,12 @@ function validatePolicies(policiesInput) {
     if (!ALLOWED_ATTENDANCE_MODES.has(merged.attendance.mode)) {
         return { valid: false, error: `Invalid attendance mode: ${merged.attendance.mode}` };
     }
+    if (merged.attendance.gps_radius_meters !== undefined && (typeof merged.attendance.gps_radius_meters !== 'number' || merged.attendance.gps_radius_meters < 10)) {
+        return { valid: false, error: 'gps_radius_meters must be a number >= 10' };
+    }
+    if (merged.attendance.gps_accuracy_tolerance_meters !== undefined && (typeof merged.attendance.gps_accuracy_tolerance_meters !== 'number' || merged.attendance.gps_accuracy_tolerance_meters < 10)) {
+        return { valid: false, error: 'gps_accuracy_tolerance_meters must be a number >= 10' };
+    }
     if (merged.work_verification.allow_self_approval === true) {
         return { valid: false, error: 'Self-approval of completed work cannot be enabled' };
     }

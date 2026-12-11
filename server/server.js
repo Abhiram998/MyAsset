@@ -151,6 +151,9 @@ const responsibilityRoutes = require('./routes/responsibility.routes');
 const delegationRoutes = require('./routes/delegation.routes');
 const categoryRoutes = require('./routes/category.routes');
 const reservationRoutes = require('./routes/reservation.routes');
+const teamRoutes = require('./routes/team.routes');
+const scheduleRoutes = require('./routes/schedule.routes');
+const attendanceRoutes = require('./routes/attendance.routes');
 
 // Ensure database migrations are run before handling API requests
 app.use('/api/v1', async (req, res, next) => {
@@ -191,6 +194,9 @@ app.use('/api/v1/responsibilities', responsibilityRoutes);
 app.use('/api/v1/delegations', delegationRoutes);
 app.use('/api/v1/categories', categoryRoutes);
 app.use('/api/v1/reservations', reservationRoutes);
+app.use('/api/v1/teams', teamRoutes);
+app.use('/api/v1/schedules', scheduleRoutes);
+app.use('/api/v1/attendance', attendanceRoutes);
 
 // Root redirect
 app.get('/', (req, res) => {
