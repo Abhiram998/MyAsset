@@ -12,9 +12,22 @@
 
   async function loadAssetDetails() {
     const urlParams = new URLSearchParams(window.location.search);
+    const qrToken = urlParams.get('qr');
     currentAssetId = urlParams.get('id');
 
-    if (!currentAssetId) {
+    if (!currentAssetId && qrToken) {
+      try {
+        const qrRes = await fetch(`/api/v1/assets/qr/${encodeURIComponent(qrToken)}`);
+        if (qrRes.ok) {
+          const qrAsset = await qrRes.json();
+          currentAssetId = qrAsset.id;
+        }
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    if (!currentAssetId && !qrToken) {
       try {
         const allRes = await fetch('/api/v1/assets');
         if (allRes.ok) {
@@ -74,40 +87,65 @@
   function renderAsset(data) {
     const asset = data.asset;
     const assignments = data.assignments || [];
+    const reservations = data.reservations || [];
     const maintenance = data.maintenance || [];
     const schedules = data.schedules || [];
     const activity = data.activity || [];
     const alerts = data.alerts || [];
+    const auditLogs = data.auditLogs || [];
 
     activeAssignment = assignments.find((a) => !a.returned_at);
 
     document.getElementById('assetHeaderName').textContent = asset.name;
     document.getElementById('assetHeaderTag').textContent = asset.tag_id;
+    const allocState = (asset.allocation_status || asset.status || 'AVAILABLE').toUpperCase();
+    const condState = (asset.operational_condition || 'SERVICEABLE').toUpperCase();
+    const lifeState = (asset.lifecycle_status || 'ACTIVE').toUpperCase();
+    const monState = (asset.monitoring_status || 'NOT_MONITORED').toUpperCase();
+
     const badge = document.getElementById('assetHeaderBadge');
-    badge.textContent = asset.status || 'AVAILABLE';
-    const statusClasses = {
+    badge.textContent = allocState;
+    const allocClasses = {
       AVAILABLE: 'pill-ok',
+      RESERVED: 'pill-attn',
       ASSIGNED: 'pill-neutral',
-      IN_MAINTENANCE: 'pill-attn',
-      RETIRED: 'pill-neutral',
-      MISSING: 'pill-alert'
+      IN_USE: 'pill-neutral',
+      IN_TRANSIT: 'pill-attn',
+      UNAVAILABLE: 'pill-alert'
     };
-    badge.className = `pill-badge ${statusClasses[asset.status] || 'pill-neutral'}`;
+    badge.className = `pill-badge ${allocClasses[allocState] || 'pill-neutral'}`;
+
+    const stateBar = document.getElementById('stateBadgesBar');
+    if (stateBar) {
+      const condCls = condState === 'SERVICEABLE' ? 'pill-ok' : (condState === 'UNSAFE' ? 'pill-alert' : 'pill-attn');
+      const lifeCls = lifeState === 'ACTIVE' ? 'pill-ok' : 'pill-neutral';
+      stateBar.innerHTML = `
+        <span class="pill-badge ${lifeCls}">Lifecycle: ${esc(lifeState)}</span>
+        <span class="pill-badge ${condCls}">Condition: ${esc(condState)}</span>
+        <span class="pill-badge ${allocClasses[allocState] || 'pill-neutral'}">Allocation: ${esc(allocState)}</span>
+        <span class="pill-badge pill-neutral">Monitoring: ${esc(monState)}</span>
+      `;
+    }
 
     const role = getRole();
     const isFieldWorker = role === 'FIELD WORKER';
     const canEdit = role === 'ADMIN' || role === 'OPERATIONS MANAGER';
     const canAssign = ['ADMIN', 'OPERATIONS MANAGER', 'SITE / CREW SUPERVISOR'].includes(role);
+    const canCondition = ['ADMIN', 'OPERATIONS MANAGER', 'MAINTENANCE STAFF'].includes(role);
 
     const headerActions = document.getElementById('headerActionButtons');
     const quickCheckinBtn = document.getElementById('quickCheckinBtn');
     const assignmentsTabBtn = document.getElementById('assignmentsTabBtn');
     const maintenanceTabBtn = document.getElementById('maintenanceTabBtn');
     const alertsTabBtn = document.getElementById('alertsTabBtn');
+    const auditTabBtn = document.getElementById('auditTabBtn');
+
+    if (auditTabBtn) auditTabBtn.style.display = canEdit ? '' : 'none';
 
     if (isFieldWorker) {
       if (headerActions) {
-        headerActions.innerHTML = '<span class="pill-badge pill-neutral" style="padding: 6px 14px; font-size: 12px; font-weight: 600;">🔒 Personal Record (Read-Only)</span>';
+        headerActions.innerHTML = '<button type="button" class="pill-btn pill-btn-light" id="showQrLabelBtn">🏷️ QR Label</button><span class="pill-badge pill-neutral" style="padding: 6px 14px; font-size: 12px; font-weight: 600;">🔒 Personal Record (Read-Only)</span>';
+        document.getElementById('showQrLabelBtn')?.addEventListener('click', openQrLabelModal);
       }
       if (quickCheckinBtn) quickCheckinBtn.style.display = 'none';
       if (assignmentsTabBtn) assignmentsTabBtn.textContent = 'My Assignment History';
@@ -117,9 +155,16 @@
       const editBtn = document.getElementById('editDetailsBtn');
       const checkoutBtn = document.getElementById('checkoutBtn');
       const checkinBtn = document.getElementById('checkinBtn');
-      if (editBtn) editBtn.style.display = canEdit ? '' : 'none';
+      const reserveBtn = document.getElementById('openReserveModalBtn');
+      const condBtn = document.getElementById('openConditionModalBtn');
+      const lifeBtn = document.getElementById('openLifecycleModalBtn');
 
-      if (canAssign && asset.status === 'AVAILABLE') {
+      if (editBtn) editBtn.style.display = canEdit ? '' : 'none';
+      if (lifeBtn) lifeBtn.style.display = canEdit ? '' : 'none';
+      if (condBtn) condBtn.style.display = canCondition ? '' : 'none';
+      if (reserveBtn) reserveBtn.style.display = (canAssign && lifeState === 'ACTIVE' && condState === 'SERVICEABLE') ? '' : 'none';
+
+      if (canAssign && asset.status === 'AVAILABLE' && lifeState === 'ACTIVE' && condState === 'SERVICEABLE') {
         if (checkoutBtn) checkoutBtn.style.display = '';
         if (checkinBtn) checkinBtn.style.display = 'none';
         if (quickCheckinBtn) quickCheckinBtn.style.display = 'none';
@@ -135,12 +180,19 @@
     }
 
     document.getElementById('cardAssetName').textContent = asset.name;
-    document.getElementById('cardAssetSub').textContent = `${asset.type_name || 'General'} · S/N: ${asset.serial_number || 'N/A'}`;
+    document.getElementById('cardAssetSub').textContent = asset.description
+      ? `${asset.type_name || 'General'} · ${asset.description}`
+      : `${asset.type_name || 'General'} · S/N: ${asset.serial_number || 'N/A'}`;
     document.getElementById('metaCategory').textContent = asset.type_name || '—';
     document.getElementById('metaLocation').textContent = asset.zone_name ? `${asset.zone_name} (${asset.location_name || 'Site'})` : '—';
     document.getElementById('metaPersonnel').textContent = activeAssignment ? activeAssignment.employee_name : (asset.assigned_to_name || '—');
-    document.getElementById('metaCondition').textContent = asset.condition || 'Operational';
+    document.getElementById('metaCondition').textContent = condState;
     document.getElementById('metaSerial').textContent = asset.serial_number || '—';
+    document.getElementById('metaMfgModel').textContent = [asset.manufacturer, asset.model].filter(Boolean).join(' · ') || '—';
+    document.getElementById('metaPurchase').textContent = [
+      asset.purchase_date ? new Date(asset.purchase_date).toLocaleDateString() : null,
+      asset.purchase_value != null ? `$${Number(asset.purchase_value).toFixed(2)}` : null
+    ].filter(Boolean).join(' · ') || '—';
     document.getElementById('metaCreated').textContent = asset.created_at ? new Date(asset.created_at).toLocaleDateString() : '—';
 
     if (asset.customValues && asset.customValues.length > 0) {
@@ -199,10 +251,40 @@
           <td style="padding: 12px 18px;">${esc(new Date(a.assigned_at).toLocaleString())}</td>
           <td style="padding: 12px 18px;">${a.expected_return ? esc(new Date(a.expected_return).toLocaleDateString()) : '—'}</td>
           <td style="padding: 12px 18px;">${a.returned_at ? esc(new Date(a.returned_at).toLocaleString()) : '<span class="pill-badge pill-ok">Active</span>'}</td>
-          <td style="padding: 12px 18px;">${a.returned_at ? '<span class="pill-badge pill-neutral">Returned</span>' : '<span class="pill-badge pill-ok">Checked Out</span>'}</td>
-          <td style="padding: 12px 18px; color: var(--text-secondary);">${esc(a.notes || '—')}</td>
+          <td style="padding: 12px 18px;">${a.returned_at ? `<span class="pill-badge pill-neutral">Returned (${esc(a.condition_at_return || 'N/A')})</span>` : '<span class="pill-badge pill-ok">Checked Out</span>'}</td>
+          <td style="padding: 12px 18px; color: var(--text-secondary);">${esc(a.discrepancy_reported ? `[DISCREPANCY] ${a.discrepancy_notes || ''} ` : '')}${esc(a.return_notes || a.notes || '—')}</td>
         </tr>
       `).join('');
+    }
+
+    const resvBody = document.getElementById('reservationsTableBody');
+    if (resvBody) {
+      if (reservations.length === 0) {
+        resvBody.innerHTML = '<tr><td colspan="5" style="padding: 20px; text-align: center; color: var(--text-tertiary);">No reservations found for this asset.</td></tr>';
+      } else {
+        resvBody.innerHTML = reservations.map((r) => `
+          <tr style="border-bottom: 1px solid var(--status-neutral-bg);">
+            <td style="padding: 12px 18px;"><strong>${esc(r.requested_by_name || r.requested_by_email)}</strong></td>
+            <td style="padding: 12px 18px;">${esc(new Date(r.starts_at).toLocaleString())} → ${esc(new Date(r.ends_at).toLocaleString())}</td>
+            <td style="padding: 12px 18px;">${esc(r.work_reference || r.purpose || '—')}</td>
+            <td style="padding: 12px 18px;"><span class="pill-badge ${r.status === 'ACTIVE' ? 'pill-attn' : (r.status === 'FULFILLED' ? 'pill-ok' : 'pill-neutral')}">${esc(r.status)}</span></td>
+            <td style="padding: 12px 18px;">${r.status === 'ACTIVE' && canAssign ? `<button type="button" class="pill-btn pill-btn-light" style="padding:3px 10px; font-size:11px;" data-cancel-reservation="${Number(r.id)}">Cancel</button>` : '—'}</td>
+          </tr>
+        `).join('');
+      }
+    }
+
+    const auditContainer = document.getElementById('auditLogsContainer');
+    if (auditContainer) {
+      if (auditLogs.length === 0) {
+        auditContainer.innerHTML = '<div style="font-size:13px; color:var(--text-tertiary);">No audit records found.</div>';
+      } else {
+        auditContainer.innerHTML = auditLogs.map((al) => `
+          <div style="padding:10px 12px; background:var(--status-neutral-bg); border-radius:10px; font-size:12.5px;">
+            <strong>${esc(al.action)}</strong> by ${esc(al.actor_email || 'System')} · ${esc(new Date(al.created_at).toLocaleString())}
+          </div>
+        `).join('');
+      }
     }
 
     const maintBody = document.getElementById('maintenanceRecordsBody');
@@ -417,15 +499,159 @@
     }
   }
 
+  async function openQrLabelModal() {
+    if (!currentAssetId) return;
+    document.getElementById('qrLabelModal')?.classList.add('open');
+    const container = document.getElementById('qrSvgContainer');
+    container.textContent = 'Generating QR...';
+    try {
+      const res = await fetch(`/api/v1/assets/${encodeURIComponent(currentAssetId)}/qr`);
+      if (!res.ok) {
+        container.textContent = 'Failed to generate QR';
+        return;
+      }
+      const data = await res.json();
+      const doc = new DOMParser().parseFromString(data.svg, 'image/svg+xml');
+      container.innerHTML = '';
+      container.appendChild(document.importNode(doc.documentElement, true));
+      document.getElementById('qrLabelTitle').textContent = data.name || '';
+      document.getElementById('qrLabelTag').textContent = data.tag_id || '';
+    } catch (_) {
+      container.textContent = 'Error loading QR';
+    }
+  }
+
+  function openReserveModal() {
+    const now = new Date();
+    const in1h = new Date(now.getTime() + 3600000);
+    const in4h = new Date(now.getTime() + 4 * 3600000);
+    document.getElementById('reserveStartsAt').value = in1h.toISOString().slice(0, 16);
+    document.getElementById('reserveEndsAt').value = in4h.toISOString().slice(0, 16);
+    document.getElementById('reserveWorkRef').value = '';
+    document.getElementById('reservePurpose').value = '';
+    document.getElementById('reserveModal')?.classList.add('open');
+  }
+
+  async function handleReserveSubmit(e) {
+    e.preventDefault();
+    const starts_at = new Date(document.getElementById('reserveStartsAt').value).toISOString();
+    const ends_at = new Date(document.getElementById('reserveEndsAt').value).toISOString();
+    const work_reference = document.getElementById('reserveWorkRef').value.trim() || null;
+    const purpose = document.getElementById('reservePurpose').value.trim() || null;
+    const res = await fetch('/api/v1/reservations', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        asset_id: Number(currentAssetId),
+        zone_id: currentAssetData?.asset?.zone_id || null,
+        starts_at,
+        ends_at,
+        work_reference,
+        purpose
+      })
+    });
+    if (res.ok) {
+      window.showToast?.('Asset reserved successfully', 'success');
+      document.getElementById('reserveModal')?.classList.remove('open');
+      await loadAssetDetails();
+    } else {
+      const d = await res.json().catch(() => ({}));
+      window.showToast?.(d.error || 'Reservation failed', 'error');
+    }
+  }
+
+  function openLifecycleModal() {
+    if (!currentAssetData?.asset) return;
+    document.getElementById('targetLifecycleSelect').value = currentAssetData.asset.lifecycle_status || 'ACTIVE';
+    document.getElementById('lifecycleReasonInput').value = '';
+    document.getElementById('lifecycleModal')?.classList.add('open');
+  }
+
+  async function handleLifecycleSubmit(e) {
+    e.preventDefault();
+    const lifecycle_status = document.getElementById('targetLifecycleSelect').value;
+    const reason = document.getElementById('lifecycleReasonInput').value.trim();
+    const res = await fetch(`/api/v1/assets/${encodeURIComponent(currentAssetId)}/lifecycle`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lifecycle_status, reason })
+    });
+    if (res.ok) {
+      window.showToast?.(`Lifecycle updated to ${lifecycle_status}`, 'success');
+      document.getElementById('lifecycleModal')?.classList.remove('open');
+      await loadAssetDetails();
+    } else {
+      const d = await res.json().catch(() => ({}));
+      window.showToast?.(d.error || 'Lifecycle transition failed', 'error');
+    }
+  }
+
+  function openConditionModal() {
+    if (!currentAssetData?.asset) return;
+    document.getElementById('targetConditionSelect').value = currentAssetData.asset.operational_condition || 'SERVICEABLE';
+    document.getElementById('conditionReasonInput').value = '';
+    document.getElementById('conditionModal')?.classList.add('open');
+  }
+
+  async function handleConditionSubmit(e) {
+    e.preventDefault();
+    const operational_condition = document.getElementById('targetConditionSelect').value;
+    const reason = document.getElementById('conditionReasonInput').value.trim();
+    const res = await fetch(`/api/v1/assets/${encodeURIComponent(currentAssetId)}/condition`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ operational_condition, reason })
+    });
+    if (res.ok) {
+      window.showToast?.(`Condition updated to ${operational_condition}`, 'success');
+      document.getElementById('conditionModal')?.classList.remove('open');
+      await loadAssetDetails();
+    } else {
+      const d = await res.json().catch(() => ({}));
+      window.showToast?.(d.error || 'Condition update failed', 'error');
+    }
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('editDetailsBtn')?.addEventListener('click', openEditModal);
+    document.getElementById('showQrLabelBtn')?.addEventListener('click', openQrLabelModal);
+    document.getElementById('printQrLabelBtn')?.addEventListener('click', () => window.print());
+    document.getElementById('openReserveModalBtn')?.addEventListener('click', openReserveModal);
+    document.getElementById('openLifecycleModalBtn')?.addEventListener('click', openLifecycleModal);
+    document.getElementById('openConditionModalBtn')?.addEventListener('click', openConditionModal);
     document.getElementById('checkoutBtn')?.addEventListener('click', openCheckoutModal);
     document.getElementById('checkinBtn')?.addEventListener('click', recordCheckIn);
     document.getElementById('quickCheckinBtn')?.addEventListener('click', recordCheckIn);
     document.querySelectorAll('[data-close-checkout]').forEach((el) => el.addEventListener('click', closeCheckoutModal));
     document.querySelectorAll('[data-close-edit]').forEach((el) => el.addEventListener('click', closeEditModal));
+    document.querySelectorAll('[data-close-qr]').forEach((el) => el.addEventListener('click', () => document.getElementById('qrLabelModal')?.classList.remove('open')));
+    document.querySelectorAll('[data-close-reserve]').forEach((el) => el.addEventListener('click', () => document.getElementById('reserveModal')?.classList.remove('open')));
+    document.querySelectorAll('[data-close-lifecycle]').forEach((el) => el.addEventListener('click', () => document.getElementById('lifecycleModal')?.classList.remove('open')));
+    document.querySelectorAll('[data-close-condition]').forEach((el) => el.addEventListener('click', () => document.getElementById('conditionModal')?.classList.remove('open')));
     document.getElementById('checkoutForm')?.addEventListener('submit', handleCheckout);
     document.getElementById('editAssetForm')?.addEventListener('submit', handleEditSubmit);
+    document.getElementById('reserveForm')?.addEventListener('submit', handleReserveSubmit);
+    document.getElementById('lifecycleForm')?.addEventListener('submit', handleLifecycleSubmit);
+    document.getElementById('conditionForm')?.addEventListener('submit', handleConditionSubmit);
+
+    document.getElementById('reservationsTableBody')?.addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-cancel-reservation]');
+      if (!btn) return;
+      const rid = btn.getAttribute('data-cancel-reservation');
+      if (!confirm('Cancel this reservation?')) return;
+      const r = await fetch(`/api/v1/reservations/${encodeURIComponent(rid)}/cancel`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason: 'Cancelled from asset details' })
+      });
+      if (r.ok) {
+        window.showToast?.('Reservation cancelled', 'success');
+        await loadAssetDetails();
+      } else {
+        const d = await r.json().catch(() => ({}));
+        window.showToast?.(d.error || 'Failed to cancel reservation', 'error');
+      }
+    });
 
     document.querySelectorAll('.tab-btn[data-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {

@@ -140,10 +140,11 @@
         <div class="filter-chip active" id="filterAll" data-filter="all">All Assignments (<span id="countAll">0</span>)</div>
         <div class="filter-chip" id="filterActive" data-filter="active">Active Only (<span id="countActive">0</span>)</div>
         <div class="filter-chip" id="filterReturned" data-filter="returned">Returned (<span id="countReturned">0</span>)</div>
+        <div class="filter-chip" id="filterReservations" data-filter="reservations">Reservations (<span id="countReservations">0</span>)</div>
       </div>
 
       <!-- ASSIGNMENTS TABLE CARD -->
-      <div class="neu-panel" style="padding: 0; overflow: hidden;">
+      <div class="neu-panel" id="assignmentsCard" style="padding: 0; overflow: hidden;">
         <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
           <thead>
             <tr style="background: rgba(234, 230, 220, 0.4); text-align: left; font-size: 11.5px; color: var(--text-secondary); text-transform: uppercase;">
@@ -158,6 +159,25 @@
           </thead>
           <tbody id="assignmentsTableBody">
             <tr><td colspan="7" style="text-align: center; padding: 24px; color: var(--text-secondary);">Loading assignments from database...</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- RESERVATIONS TABLE CARD -->
+      <div class="neu-panel" id="reservationsCard" style="padding: 0; overflow: hidden; display: none;">
+        <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+          <thead>
+            <tr style="background: rgba(234, 230, 220, 0.4); text-align: left; font-size: 11.5px; color: var(--text-secondary); text-transform: uppercase;">
+              <th style="padding: 14px 18px;">Asset</th>
+              <th style="padding: 14px 18px;">Requested By</th>
+              <th style="padding: 14px 18px;">Reservation Window</th>
+              <th style="padding: 14px 18px;">Work Ref / Purpose</th>
+              <th style="padding: 14px 18px;">Status</th>
+              <th style="padding: 14px 18px; text-align: center;">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="reservationsListBody">
+            <tr><td colspan="6" style="text-align: center; padding: 24px; color: var(--text-secondary);">Loading reservations...</td></tr>
           </tbody>
         </table>
       </div>
@@ -201,6 +221,51 @@
       <div style="display: flex; gap: 10px; margin-top: 20px;">
         <button type="submit" class="pill-btn pill-btn-emerald" style="flex: 1; justify-content: center;">Confirm Checkout</button>
         <button type="button" class="pill-btn pill-btn-light" data-close-checkout>Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- CUSTODY RETURN MODAL -->
+<div class="modal-overlay" id="returnModal">
+  <div class="modal-card">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+      <h3 style="font-size: 18px; font-weight: 800;">Record Equipment Return</h3>
+      <button type="button" data-close-return style="border:none; background:none; font-size:20px; cursor:pointer;">✕</button>
+    </div>
+    <p id="returnAssetLabel" style="font-size: 13px; font-weight: 600; color: var(--emerald-deep); margin-bottom: 14px;"></p>
+    <form id="returnForm">
+      <input type="hidden" id="returningAssignmentId">
+      <div class="modal-field">
+        <label>Condition at Return *</label>
+        <select class="filter-select" id="returnConditionSelect" required style="width: 100%;">
+          <option value="SERVICEABLE">SERVICEABLE (Ready for Reuse)</option>
+          <option value="FAULTY">FAULTY (Minor Defect)</option>
+          <option value="UNDER_MAINTENANCE">UNDER_MAINTENANCE</option>
+          <option value="UNSAFE">UNSAFE (Quarantine / Block Allocation)</option>
+        </select>
+      </div>
+      <div class="modal-field">
+        <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+          <input type="checkbox" id="returnDiscrepancyCheckbox">
+          <span>Report Discrepancy or Missing Accessories</span>
+        </label>
+      </div>
+      <div class="modal-field" id="discrepancyNotesField" style="display: none;">
+        <label>Discrepancy Details</label>
+        <div class="neu-inset" style="padding: 8px 14px;">
+          <input type="text" id="returnDiscrepancyNotes" placeholder="Describe damage or missing parts..." style="border:none; background:transparent; width:100%; outline:none;">
+        </div>
+      </div>
+      <div class="modal-field">
+        <label>Return Notes</label>
+        <div class="neu-inset" style="padding: 8px 14px;">
+          <input type="text" id="returnNotesInput" placeholder="General check-in remarks..." style="border:none; background:transparent; width:100%; outline:none;">
+        </div>
+      </div>
+      <div style="display: flex; gap: 10px; margin-top: 20px;">
+        <button type="submit" class="pill-btn pill-btn-emerald" style="flex: 1; justify-content: center;">Confirm Return</button>
+        <button type="button" class="pill-btn pill-btn-light" data-close-return>Cancel</button>
       </div>
     </form>
   </div>

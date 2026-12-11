@@ -3,6 +3,7 @@
 
   const esc = (v) => window.MyAsset ? window.MyAsset.escapeHtml(v) : String(v == null ? '' : v);
   let allAssignments = [];
+  let allReservations = [];
   let currentFilter = 'all';
 
   function getRole() {
@@ -20,7 +21,48 @@
 
   async function loadData() {
     checkRolePermissions();
-    await Promise.all([loadStats(), loadAssignments()]);
+    await Promise.all([loadStats(), loadAssignments(), loadReservations()]);
+  }
+
+  async function loadReservations() {
+    const tbody = document.getElementById('reservationsListBody');
+    try {
+      const res = await fetch('/api/v1/reservations');
+      if (!res.ok) return;
+      const data = await res.json();
+      allReservations = Array.isArray(data) ? data : [];
+      const countEl = document.getElementById('countReservations');
+      if (countEl) countEl.textContent = allReservations.filter(r => r.status === 'ACTIVE').length;
+      renderReservations();
+    } catch (e) {
+      console.error('Failed to load reservations:', e);
+      if (tbody) tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:20px; color:var(--rose-crimson);">Failed to load reservations.</td></tr>';
+    }
+  }
+
+  function renderReservations() {
+    const tbody = document.getElementById('reservationsListBody');
+    if (!tbody) return;
+    if (!allReservations.length) {
+      tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:30px; color:var(--text-tertiary);">No reservations found.</td></tr>';
+      return;
+    }
+    const canCancel = ['ADMIN', 'OPERATIONS MANAGER', 'SITE / CREW SUPERVISOR'].includes(getRole());
+    tbody.innerHTML = allReservations.map((r) => `
+      <tr style="border-bottom: 1px solid var(--status-neutral-bg);">
+        <td style="padding: 14px 18px;">
+          <a href="asset-details.html?id=${encodeURIComponent(r.asset_id)}" style="color:var(--text-primary); text-decoration:none; font-weight:700;">${esc(r.asset_name)}</a>
+          <br><span class="mono" style="font-size:11.5px; color:var(--emerald-deep);">${esc(r.tag_id || '')}</span>
+        </td>
+        <td style="padding: 14px 18px;">${esc(r.requested_by_name || r.requested_by_email)}</td>
+        <td style="padding: 14px 18px;">${esc(new Date(r.starts_at).toLocaleString())} → ${esc(new Date(r.ends_at).toLocaleString())}</td>
+        <td style="padding: 14px 18px;">${esc(r.work_reference || r.purpose || '—')}</td>
+        <td style="padding: 14px 18px;"><span class="pill-badge ${r.status === 'ACTIVE' ? 'pill-attn' : (r.status === 'FULFILLED' ? 'pill-ok' : 'pill-neutral')}">${esc(r.status)}</span></td>
+        <td style="padding: 14px 18px; text-align: center;">
+          ${r.status === 'ACTIVE' && canCancel ? `<button type="button" class="pill-btn pill-btn-light" style="padding:4px 10px; font-size:11.5px;" data-cancel-res-id="${Number(r.id)}">Cancel</button>` : '—'}
+        </td>
+      </tr>
+    `).join('');
   }
 
   async function loadStats() {
@@ -129,11 +171,15 @@
         const assets = Array.isArray(rawAssets) ? rawAssets : [];
         const emps = Array.isArray(rawEmps) ? rawEmps : [];
 
-        if (assets.length === 0) {
-          assetSelect.innerHTML = '<option value="">No assets currently available for checkout</option>';
+        const eligibleAssets = assets.filter((a) =>
+          (a.lifecycle_status || 'ACTIVE') === 'ACTIVE' &&
+          (a.operational_condition || 'SERVICEABLE') === 'SERVICEABLE'
+        );
+        if (eligibleAssets.length === 0) {
+          assetSelect.innerHTML = '<option value="">No eligible serviceable assets available</option>';
         } else {
           assetSelect.innerHTML = '<option value="">Select Asset...</option>';
-          assets.forEach((a) => {
+          eligibleAssets.forEach((a) => {
             const opt = document.createElement('option');
             opt.value = a.id;
             opt.textContent = `${a.name} (${a.tag_id || 'NO-TAG'})`;
@@ -196,25 +242,51 @@
     }
   }
 
-  async function returnAssignment(assignmentId, assetName) {
-    if (!confirm(`Confirm check-in and return for "${assetName}"?`)) return;
+  function openReturnModal(assignmentId, assetName) {
+    document.getElementById('returningAssignmentId').value = assignmentId;
+    document.getElementById('returnAssetLabel').textContent = `Returning: ${assetName}`;
+    document.getElementById('returnConditionSelect').value = 'SERVICEABLE';
+    document.getElementById('returnDiscrepancyCheckbox').checked = false;
+    document.getElementById('discrepancyNotesField').style.display = 'none';
+    document.getElementById('returnDiscrepancyNotes').value = '';
+    document.getElementById('returnNotesInput').value = '';
+    document.getElementById('returnModal').classList.add('open');
+  }
+
+  function closeReturnModal() {
+    document.getElementById('returnModal').classList.remove('open');
+  }
+
+  async function handleReturnSubmit(e) {
+    e.preventDefault();
+    const assignmentId = document.getElementById('returningAssignmentId').value;
+    const condition_at_return = document.getElementById('returnConditionSelect').value;
+    const discrepancy_reported = document.getElementById('returnDiscrepancyCheckbox').checked;
+    const discrepancy_notes = document.getElementById('returnDiscrepancyNotes').value.trim() || null;
+    const return_notes = document.getElementById('returnNotesInput').value.trim() || null;
 
     try {
       const res = await fetch(`/api/v1/assignments/${encodeURIComponent(assignmentId)}/return`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ notes: 'Returned via assignments list' })
+        body: JSON.stringify({
+          condition_at_return,
+          discrepancy_reported,
+          discrepancy_notes,
+          return_notes
+        })
       });
 
       if (res.ok) {
-        window.showToast?.(`"${assetName}" returned and inventory updated`, 'success');
+        window.showToast?.('Equipment returned and custody recorded', 'success');
+        closeReturnModal();
         await loadData();
       } else {
         const err = await res.json().catch(() => ({}));
         window.showToast?.(err.error || 'Return failed', 'error');
       }
-    } catch (e) {
-      console.error(e);
+    } catch (err) {
+      console.error(err);
       window.showToast?.('Error returning assignment', 'error');
     }
   }
@@ -224,21 +296,48 @@
     document.getElementById('appCheckoutBtn')?.addEventListener('click', openCheckoutModal);
     document.getElementById('pageCheckoutBtn')?.addEventListener('click', openCheckoutModal);
     document.querySelectorAll('[data-close-checkout]').forEach((el) => el.addEventListener('click', closeCheckoutModal));
+    document.querySelectorAll('[data-close-return]').forEach((el) => el.addEventListener('click', closeReturnModal));
     document.getElementById('checkoutForm')?.addEventListener('submit', handleCheckoutSubmit);
+    document.getElementById('returnForm')?.addEventListener('submit', handleReturnSubmit);
+    document.getElementById('returnDiscrepancyCheckbox')?.addEventListener('change', (e) => {
+      document.getElementById('discrepancyNotesField').style.display = e.target.checked ? '' : 'none';
+    });
 
     document.querySelectorAll('.filter-chip[data-filter]').forEach((chip) => {
       chip.addEventListener('click', () => {
         currentFilter = chip.getAttribute('data-filter');
         document.querySelectorAll('.filter-chip').forEach((c) => c.classList.remove('active'));
         chip.classList.add('active');
-        renderAssignments();
+        const isRes = currentFilter === 'reservations';
+        document.getElementById('assignmentsCard').style.display = isRes ? 'none' : '';
+        document.getElementById('reservationsCard').style.display = isRes ? '' : 'none';
+        if (!isRes) renderAssignments();
       });
     });
 
     document.getElementById('assignmentsTableBody')?.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-return-id]');
       if (btn) {
-        returnAssignment(btn.getAttribute('data-return-id'), btn.getAttribute('data-asset-name') || 'Asset');
+        openReturnModal(btn.getAttribute('data-return-id'), btn.getAttribute('data-asset-name') || 'Asset');
+      }
+    });
+
+    document.getElementById('reservationsListBody')?.addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-cancel-res-id]');
+      if (!btn) return;
+      const rid = btn.getAttribute('data-cancel-res-id');
+      if (!confirm('Cancel this reservation?')) return;
+      const r = await fetch(`/api/v1/reservations/${encodeURIComponent(rid)}/cancel`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason: 'Cancelled from assignments page' })
+      });
+      if (r.ok) {
+        window.showToast?.('Reservation cancelled', 'success');
+        await loadData();
+      } else {
+        const d = await r.json().catch(() => ({}));
+        window.showToast?.(d.error || 'Failed to cancel reservation', 'error');
       }
     });
   });

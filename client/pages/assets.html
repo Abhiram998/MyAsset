@@ -307,9 +307,17 @@
           <p id="pageSubtitle" style="font-size: 13.5px; color: var(--text-secondary); margin-top: 2px;">Manage and monitor all registered assets.</p>
         </div>
 
-        <button type="button" class="pill-btn pill-btn-emerald" id="pageAddAssetBtn">
-          <span>+ Add Asset</span>
-        </button>
+        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+          <button type="button" class="pill-btn pill-btn-light" id="openQrScannerBtn">
+            <span>📷 Scan / Lookup QR</span>
+          </button>
+          <button type="button" class="pill-btn pill-btn-light" id="manageCategoriesBtn" style="display: none;">
+            <span>🏷️ Categories</span>
+          </button>
+          <button type="button" class="pill-btn pill-btn-emerald" id="pageAddAssetBtn">
+            <span>+ Add Asset</span>
+          </button>
+        </div>
       </div>
 
       <!-- FIELD WORKER PERSONAL SCOPE TABS -->
@@ -455,46 +463,68 @@
 
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
             <div>
-              <label style="font-size: 12px; font-weight: 600; color: var(--text-secondary);">Serial / Model Number</label>
+              <label style="font-size: 12px; font-weight: 600; color: var(--text-secondary);">Manufacturer</label>
+              <div class="neu-inset" style="padding: 10px 16px; margin-top: 4px;">
+                <input type="text" id="inputManufacturer" placeholder="e.g. Fluke, Caterpillar, Bosch" style="border:none; background:transparent; outline:none; width:100%;">
+              </div>
+            </div>
+            <div>
+              <label style="font-size: 12px; font-weight: 600; color: var(--text-secondary);">Model</label>
+              <div class="neu-inset" style="padding: 10px 16px; margin-top: 4px;">
+                <input type="text" id="inputModel" placeholder="e.g. Ti480 Pro" style="border:none; background:transparent; outline:none; width:100%;">
+              </div>
+            </div>
+          </div>
+
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+            <div>
+              <label style="font-size: 12px; font-weight: 600; color: var(--text-secondary);">Serial Number</label>
               <div class="neu-inset" style="padding: 10px 16px; margin-top: 4px;">
                 <input type="text" id="inputSerial" placeholder="e.g. S/N: CAT-2026-992" style="border:none; background:transparent; outline:none; width:100%;">
               </div>
             </div>
             <div>
-              <label style="font-size: 12px; font-weight: 600; color: var(--text-secondary);">Condition</label>
+              <label style="font-size: 12px; font-weight: 600; color: var(--text-secondary);">Operational Condition</label>
               <select class="filter-select" id="inputCondition" style="width: 100%; margin-top: 4px;">
-                <option value="EXCELLENT">Excellent</option>
-                <option value="GOOD" selected>Good</option>
-                <option value="FAIR">Fair</option>
-                <option value="POOR">Poor</option>
-                <option value="DAMAGED">Damaged</option>
+                <option value="SERVICEABLE" selected>Serviceable</option>
+                <option value="FAULTY">Faulty</option>
+                <option value="UNDER_MAINTENANCE">Under Maintenance</option>
+                <option value="UNSAFE">Unsafe</option>
               </select>
+            </div>
+          </div>
+
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+            <div>
+              <label style="font-size: 12px; font-weight: 600; color: var(--text-secondary);">Purchase Date</label>
+              <div class="neu-inset" style="padding: 10px 16px; margin-top: 4px;">
+                <input type="date" id="inputPurchaseDate" style="border:none; background:transparent; outline:none; width:100%; font-family:'Inter',sans-serif;">
+              </div>
+            </div>
+            <div>
+              <label style="font-size: 12px; font-weight: 600; color: var(--text-secondary);">Purchase Value</label>
+              <div class="neu-inset" style="padding: 10px 16px; margin-top: 4px;">
+                <input type="number" step="0.01" min="0" id="inputPurchaseValue" placeholder="e.g. 2500.00" style="border:none; background:transparent; outline:none; width:100%;">
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <label style="font-size: 12px; font-weight: 600; color: var(--text-secondary);">Description</label>
+            <div class="neu-inset" style="padding: 10px 16px; margin-top: 4px;">
+              <input type="text" id="inputDescription" placeholder="General equipment description..." style="border:none; background:transparent; outline:none; width:100%;">
             </div>
           </div>
         </div>
 
         <!-- SECTION 2: LOCATION & STATUS -->
-        <div class="form-section-title">2. Location &amp; Status</div>
+        <div class="form-section-title">2. Location &amp; Notes</div>
         <div style="display: flex; flex-direction: column; gap: 12px; margin-bottom: 24px;">
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
-            <div>
-              <label style="font-size: 12px; font-weight: 600; color: var(--text-secondary);">Primary Site / Zone</label>
-              <select class="filter-select" id="inputLocation" style="width: 100%; margin-top: 4px;">
-                <option value="">— Unassigned —</option>
-                <!-- Populated dynamically -->
-              </select>
-            </div>
-
-            <div>
-              <label style="font-size: 12px; font-weight: 600; color: var(--text-secondary);">Status</label>
-              <select class="filter-select" id="inputStatus" style="width: 100%; margin-top: 4px;">
-                <option value="AVAILABLE">Available</option>
-                <option value="ASSIGNED">Assigned</option>
-                <option value="IN_MAINTENANCE">In Maintenance</option>
-                <option value="RETIRED">Retired</option>
-                <option value="MISSING">Missing</option>
-              </select>
-            </div>
+          <div>
+            <label style="font-size: 12px; font-weight: 600; color: var(--text-secondary);">Primary Site / Zone</label>
+            <select class="filter-select" id="inputLocation" style="width: 100%; margin-top: 4px;">
+              <option value="">— Unassigned —</option>
+            </select>
           </div>
           <div>
             <label style="font-size: 12px; font-weight: 600; color: var(--text-secondary);">Notes</label>
@@ -502,6 +532,12 @@
               <input type="text" id="inputNotes" placeholder="Operational notes or specifications..." style="border:none; background:transparent; outline:none; width:100%;">
             </div>
           </div>
+        </div>
+
+        <!-- SECTION 3: CUSTOM CATEGORY ATTRIBUTES -->
+        <div id="customAttributesSection" style="display: none; margin-bottom: 24px;">
+          <div class="form-section-title">3. Category Attributes</div>
+          <div id="dynamicCustomFieldsContainer" style="display: flex; flex-direction: column; gap: 12px;"></div>
         </div>
 
         <!-- SUBMIT & ACTION BUTTONS -->
@@ -515,6 +551,68 @@
         </div>
       </form>
     </div>
+  </div>
+</div>
+
+<!-- MANAGE CATEGORIES & ATTRIBUTES MODAL -->
+<div class="drawer-overlay" id="manageCategoriesModal" style="justify-content: center; align-items: center; padding: 20px;">
+  <div class="neu-card" style="width: 100%; max-width: 720px; max-height: 90vh; overflow-y: auto; padding: 28px; background: var(--podium-bg);">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px;">
+      <div>
+        <h2 style="font-size: 20px; font-family: 'Outfit', sans-serif;">Asset Categories &amp; Custom Attributes</h2>
+        <p style="font-size: 12.5px; color: var(--text-secondary);">Configure industry-independent categories and attribute schemas for your organization.</p>
+      </div>
+      <button type="button" id="closeCategoriesModalBtn" style="border:none; background:none; font-size:22px; cursor:pointer;">✕</button>
+    </div>
+
+    <form id="createCategoryForm" style="display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; margin-bottom: 20px; align-items: end;">
+      <div>
+        <label style="font-size: 11.5px; font-weight: 600; color: var(--text-secondary);">New Category Name *</label>
+        <div class="neu-inset" style="padding: 8px 12px; margin-top: 4px;">
+          <input type="text" id="newCatName" required placeholder="e.g. Diagnostic Scanners" style="border:none; background:transparent; outline:none; width:100%;">
+        </div>
+      </div>
+      <div>
+        <label style="font-size: 11.5px; font-weight: 600; color: var(--text-secondary);">Description</label>
+        <div class="neu-inset" style="padding: 8px 12px; margin-top: 4px;">
+          <input type="text" id="newCatDesc" placeholder="Optional description" style="border:none; background:transparent; outline:none; width:100%;">
+        </div>
+      </div>
+      <button type="submit" class="pill-btn pill-btn-emerald" style="padding: 9px 16px;">+ Create</button>
+    </form>
+
+    <div id="categoriesListContainer" style="display: flex; flex-direction: column; gap: 12px;">
+      <p style="font-size: 13px; color: var(--text-tertiary);">Loading categories...</p>
+    </div>
+  </div>
+</div>
+
+<!-- QR SCANNER & LOOKUP MODAL -->
+<div class="drawer-overlay" id="qrScannerModal" style="justify-content: center; align-items: center; padding: 20px;">
+  <div class="neu-card" style="width: 100%; max-width: 460px; padding: 26px; background: var(--podium-bg);">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
+      <h2 style="font-size: 19px; font-family: 'Outfit', sans-serif;">QR Asset Lookup &amp; Scanner</h2>
+      <button type="button" id="closeQrModalBtn" style="border:none; background:none; font-size:22px; cursor:pointer;">✕</button>
+    </div>
+    <p style="font-size: 12.5px; color: var(--text-secondary); margin-bottom: 14px;">Scan an asset QR label with your device camera or paste the QR token / URL below.</p>
+
+    <div id="qrCameraBox" style="background: #1A1E1B; border-radius: 12px; overflow: hidden; margin-bottom: 14px; position: relative; min-height: 180px; display: flex; align-items: center; justify-content: center; color: #CCC; font-size: 12.5px;">
+      <video id="qrVideoPreview" playsinline muted style="width: 100%; max-height: 240px; object-fit: cover; display: none;"></video>
+      <span id="qrCameraStatus">Camera inactive. Click Start Camera or use manual lookup.</span>
+    </div>
+
+    <div style="display: flex; gap: 8px; margin-bottom: 16px;">
+      <button type="button" class="pill-btn pill-btn-light" id="startQrCameraBtn" style="flex: 1; justify-content: center;">📷 Start Camera Scan</button>
+      <button type="button" class="pill-btn pill-btn-light" id="stopQrCameraBtn" style="display: none;">⏹ Stop</button>
+    </div>
+
+    <form id="manualQrLookupForm" style="display: flex; gap: 8px;">
+      <div class="neu-inset" style="flex: 1; padding: 9px 14px;">
+        <input type="text" id="manualQrInput" placeholder="Paste QR token or ?qr=... URL" required style="border:none; background:transparent; outline:none; width:100%; font-size: 13px;">
+      </div>
+      <button type="submit" class="pill-btn pill-btn-emerald">Lookup</button>
+    </form>
+    <div id="qrLookupError" style="margin-top: 10px; font-size: 12.5px; color: var(--status-alert-text); display: none;"></div>
   </div>
 </div>
 

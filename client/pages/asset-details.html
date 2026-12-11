@@ -150,14 +150,19 @@
       <div class="details-header-bar">
         <div>
           <a href="assets.html" style="font-size: 12.5px; font-weight: 700; color: var(--emerald-deep); text-transform: uppercase;">← Back to Assets</a>
-          <div style="display: flex; align-items: center; gap: 12px; margin-top: 6px;">
+          <div style="display: flex; align-items: center; gap: 12px; margin-top: 6px; flex-wrap: wrap;">
             <h1 id="assetHeaderName" style="font-size: 26px; font-weight: 800; color: var(--text-primary);">Loading Asset...</h1>
             <span id="assetHeaderTag" class="mono" style="font-weight: 700; font-size: 15px; color: var(--emerald-deep); background: rgba(0,77,64,0.1); padding: 3px 10px; border-radius: 6px;">—</span>
             <span id="assetHeaderBadge" class="pill-badge pill-neutral">Loading</span>
           </div>
+          <div id="stateBadgesBar" style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px;"></div>
         </div>
 
-        <div style="display: flex; gap: 8px;" id="headerActionButtons">
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;" id="headerActionButtons">
+          <button type="button" class="pill-btn pill-btn-light" id="showQrLabelBtn">🏷️ QR Label</button>
+          <button type="button" class="pill-btn pill-btn-light" id="openReserveModalBtn" style="display:none;">📅 Reserve</button>
+          <button type="button" class="pill-btn pill-btn-light" id="openConditionModalBtn" style="display:none;">🩺 Condition</button>
+          <button type="button" class="pill-btn pill-btn-light" id="openLifecycleModalBtn" style="display:none;">♻️ Lifecycle</button>
           <button type="button" class="pill-btn pill-btn-light" id="editDetailsBtn">✏️ Edit Details</button>
           <button type="button" class="pill-btn pill-btn-emerald" id="checkoutBtn">⚡ Check Out</button>
           <button type="button" class="pill-btn pill-btn-attn" id="checkinBtn" style="display:none;">📥 Check-In / Return</button>
@@ -195,8 +200,16 @@
               <div class="meta-item-value" id="metaCondition">—</div>
             </div>
             <div>
-              <div class="meta-item-label">Serial / Model #</div>
+              <div class="meta-item-label">Serial Number</div>
               <div class="meta-item-value mono" id="metaSerial">—</div>
+            </div>
+            <div>
+              <div class="meta-item-label">Manufacturer / Model</div>
+              <div class="meta-item-value" id="metaMfgModel">—</div>
+            </div>
+            <div>
+              <div class="meta-item-label">Purchase Date / Value</div>
+              <div class="meta-item-value" id="metaPurchase">—</div>
             </div>
             <div>
               <div class="meta-item-label">Created Date</div>
@@ -244,9 +257,11 @@
       <div class="tabs-nav">
         <button type="button" class="tab-btn active" id="activityTabBtn" data-tab="activity">Activity</button>
         <button type="button" class="tab-btn" id="assignmentsTabBtn" data-tab="assignments">Assignment History</button>
+        <button type="button" class="tab-btn" id="reservationsTabBtn" data-tab="reservations">Reservations</button>
         <button type="button" class="tab-btn" id="maintenanceTabBtn" data-tab="maintenance">Maintenance</button>
         <button type="button" class="tab-btn" id="locationTabBtn" data-tab="location">Location History</button>
         <button type="button" class="tab-btn" id="alertsTabBtn" data-tab="alerts">Alerts</button>
+        <button type="button" class="tab-btn" id="auditTabBtn" data-tab="audit" style="display:none;">Audit Log</button>
       </div>
 
       <!-- TAB 1: ACTIVITY -->
@@ -343,6 +358,34 @@
         </div>
       </div>
 
+      <!-- TAB 6: RESERVATIONS -->
+      <div class="tab-panel" id="tab-reservations">
+        <div class="neu-panel" style="padding: 0; overflow: hidden;">
+          <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+            <thead>
+              <tr style="background: rgba(234, 230, 220, 0.4); text-align: left; font-size: 11.5px; color: var(--text-secondary); text-transform: uppercase;">
+                <th style="padding: 12px 18px;">Requested By</th>
+                <th style="padding: 12px 18px;">Window</th>
+                <th style="padding: 12px 18px;">Work Ref</th>
+                <th style="padding: 12px 18px;">Status</th>
+                <th style="padding: 12px 18px;">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="reservationsTableBody">
+              <tr><td colspan="5" style="padding: 20px; text-align: center; color: var(--text-tertiary);">Loading reservations...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- TAB 7: AUDIT LOG -->
+      <div class="tab-panel" id="tab-audit">
+        <div class="neu-panel">
+          <h3 style="font-size: 16px; margin-bottom: 12px;">Server Audit Trail</h3>
+          <div id="auditLogsContainer" style="display: flex; flex-direction: column; gap: 10px;"></div>
+        </div>
+      </div>
+
     </main>
   </div>
 </div>
@@ -430,6 +473,126 @@
       <div style="display: flex; gap: 10px; margin-top: 20px;">
         <button type="submit" class="pill-btn pill-btn-emerald" style="flex: 1; justify-content: center;">Save Changes</button>
         <button type="button" class="pill-btn pill-btn-light" data-close-edit>Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- QR LABEL MODAL -->
+<div class="modal-overlay" id="qrLabelModal">
+  <div class="modal-card" style="text-align: center;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
+      <h3 style="font-size: 18px; font-weight: 800;">Printable Asset QR Label</h3>
+      <button type="button" data-close-qr style="border:none; background:none; font-size:20px; cursor:pointer;">✕</button>
+    </div>
+    <div id="qrLabelCard" style="background: #FFFFFF; border: 1.5px dashed #ccc; border-radius: 14px; padding: 20px; margin-bottom: 16px;">
+      <div id="qrSvgContainer" style="display: flex; justify-content: center; margin-bottom: 12px;">Loading QR...</div>
+      <div id="qrLabelTitle" style="font-weight: 800; font-size: 16px; color: #111;"></div>
+      <div id="qrLabelTag" class="mono" style="font-weight: 700; font-size: 13px; color: #004D40; margin-top: 4px;"></div>
+    </div>
+    <div style="display: flex; gap: 10px;">
+      <button type="button" class="pill-btn pill-btn-emerald" id="printQrLabelBtn" style="flex: 1; justify-content: center;">🖨️ Print Label</button>
+      <button type="button" class="pill-btn pill-btn-light" data-close-qr>Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- RESERVE ASSET MODAL -->
+<div class="modal-overlay" id="reserveModal">
+  <div class="modal-card">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+      <h3 style="font-size: 18px; font-weight: 800;">Reserve Asset</h3>
+      <button type="button" data-close-reserve style="border:none; background:none; font-size:20px; cursor:pointer;">✕</button>
+    </div>
+    <form id="reserveForm">
+      <div class="modal-field">
+        <label>Start Date &amp; Time *</label>
+        <div class="neu-inset" style="padding: 8px 14px;">
+          <input type="datetime-local" id="reserveStartsAt" required style="border:none; background:transparent; width:100%; outline:none;">
+        </div>
+      </div>
+      <div class="modal-field">
+        <label>End Date &amp; Time *</label>
+        <div class="neu-inset" style="padding: 8px 14px;">
+          <input type="datetime-local" id="reserveEndsAt" required style="border:none; background:transparent; width:100%; outline:none;">
+        </div>
+      </div>
+      <div class="modal-field">
+        <label>Work Reference (Optional)</label>
+        <div class="neu-inset" style="padding: 8px 14px;">
+          <input type="text" id="reserveWorkRef" placeholder="e.g. WO-402" style="border:none; background:transparent; width:100%; outline:none;">
+        </div>
+      </div>
+      <div class="modal-field">
+        <label>Purpose / Notes</label>
+        <div class="neu-inset" style="padding: 8px 14px;">
+          <input type="text" id="reservePurpose" placeholder="Reason for reservation..." style="border:none; background:transparent; width:100%; outline:none;">
+        </div>
+      </div>
+      <div style="display: flex; gap: 10px; margin-top: 20px;">
+        <button type="submit" class="pill-btn pill-btn-emerald" style="flex: 1; justify-content: center;">Confirm Reservation</button>
+        <button type="button" class="pill-btn pill-btn-light" data-close-reserve>Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- LIFECYCLE TRANSITION MODAL -->
+<div class="modal-overlay" id="lifecycleModal">
+  <div class="modal-card">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+      <h3 style="font-size: 18px; font-weight: 800;">Asset Lifecycle Transition</h3>
+      <button type="button" data-close-lifecycle style="border:none; background:none; font-size:20px; cursor:pointer;">✕</button>
+    </div>
+    <form id="lifecycleForm">
+      <div class="modal-field">
+        <label>Target Lifecycle State *</label>
+        <select class="filter-select" id="targetLifecycleSelect" required style="width: 100%;">
+          <option value="ACTIVE">ACTIVE (Operational)</option>
+          <option value="RETIRED">RETIRED (Archived from Service)</option>
+          <option value="DISPOSED">DISPOSED (Permanent Disposal)</option>
+        </select>
+      </div>
+      <div class="modal-field">
+        <label>Reason (Required for Audit Trail) *</label>
+        <div class="neu-inset" style="padding: 8px 14px;">
+          <input type="text" id="lifecycleReasonInput" required placeholder="Document reason for lifecycle change..." style="border:none; background:transparent; width:100%; outline:none;">
+        </div>
+      </div>
+      <div style="display: flex; gap: 10px; margin-top: 20px;">
+        <button type="submit" class="pill-btn pill-btn-emerald" style="flex: 1; justify-content: center;">Apply Transition</button>
+        <button type="button" class="pill-btn pill-btn-light" data-close-lifecycle>Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- CONDITION UPDATE MODAL -->
+<div class="modal-overlay" id="conditionModal">
+  <div class="modal-card">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+      <h3 style="font-size: 18px; font-weight: 800;">Update Operational Condition</h3>
+      <button type="button" data-close-condition style="border:none; background:none; font-size:20px; cursor:pointer;">✕</button>
+    </div>
+    <form id="conditionForm">
+      <div class="modal-field">
+        <label>Operational Condition *</label>
+        <select class="filter-select" id="targetConditionSelect" required style="width: 100%;">
+          <option value="SERVICEABLE">SERVICEABLE (Cleared for Use)</option>
+          <option value="FAULTY">FAULTY (Minor Defect)</option>
+          <option value="UNDER_MAINTENANCE">UNDER_MAINTENANCE</option>
+          <option value="UNSAFE">UNSAFE (Blocked from Allocation)</option>
+        </select>
+      </div>
+      <div class="modal-field">
+        <label>Inspection / Safety Notes</label>
+        <div class="neu-inset" style="padding: 8px 14px;">
+          <input type="text" id="conditionReasonInput" placeholder="Inspection or safety notes..." style="border:none; background:transparent; width:100%; outline:none;">
+        </div>
+      </div>
+      <div style="display: flex; gap: 10px; margin-top: 20px;">
+        <button type="submit" class="pill-btn pill-btn-emerald" style="flex: 1; justify-content: center;">Update Condition</button>
+        <button type="button" class="pill-btn pill-btn-light" data-close-condition>Cancel</button>
       </div>
     </form>
   </div>
