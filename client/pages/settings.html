@@ -69,6 +69,7 @@
           <button class="settings-nav-btn" data-target="roles">Roles &amp; Labels</button>
           
           <div class="settings-section-title">OPERATIONS</div>
+          <button class="settings-nav-btn" data-target="attendance">Attendance Policy</button>
           <button class="settings-nav-btn" data-target="notifications">Notifications</button>
           
           <div class="settings-section-title">HARDWARE</div>
@@ -151,6 +152,38 @@
                 <button type="submit" class="pill-btn pill-btn-emerald">Save Role Labels</button>
                 <button type="button" class="pill-btn pill-btn-light" id="resetRoleLabelsBtn">Reset to Defaults</button>
               </div>
+            </form>
+          </div>
+
+          <!-- Attendance Policy Panel -->
+          <div class="settings-panel" id="panel-attendance" style="padding: 20px;">
+            <h2 style="font-size: 18px; margin-bottom: 6px; font-family: 'Outfit', sans-serif;">Workforce Attendance Policy</h2>
+            <p style="font-size: 12.5px; color: var(--text-secondary); margin-bottom: 16px;">Configure organization-wide attendance verification mode and GPS tolerance.</p>
+            <form id="attendancePolicyForm" style="display: flex; flex-direction: column; gap: 12px; max-width: 520px;">
+              <div>
+                <label style="font-size: 12px; font-weight: 600; color: var(--text-secondary);">Attendance Mode</label>
+                <select class="filter-select" id="attPolicyMode" style="width: 100%; margin-top: 4px;">
+                  <option value="manual">Manual Check-In / Check-Out</option>
+                  <option value="gps_verified">GPS-Verified Geofence</option>
+                  <option value="supervisor_confirmed">Supervisor-Confirmed</option>
+                  <option value="shift_based">Shift-Based (Requires Assigned Schedule)</option>
+                </select>
+              </div>
+              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                <div>
+                  <label style="font-size: 12px; font-weight: 600; color: var(--text-secondary);">Default Geofence Radius (m)</label>
+                  <div class="neu-inset" style="padding: 8px 14px; margin-top: 4px;"><input type="number" id="attGeoRadius" min="10" value="150" style="border:none; background:transparent; outline:none; width:100%;"></div>
+                </div>
+                <div>
+                  <label style="font-size: 12px; font-weight: 600; color: var(--text-secondary);">GPS Accuracy Tolerance (m)</label>
+                  <div class="neu-inset" style="padding: 8px 14px; margin-top: 4px;"><input type="number" id="attGeoTolerance" min="10" value="200" style="border:none; background:transparent; outline:none; width:100%;"></div>
+                </div>
+              </div>
+              <label style="display: flex; align-items: center; gap: 10px; font-size: 13px; cursor: pointer;">
+                <input type="checkbox" id="attAllowBreaks" checked style="width: 16px; height: 16px;">
+                <span>Allow employees to record Break Start / Break End</span>
+              </label>
+              <button type="submit" class="pill-btn pill-btn-emerald" style="width: fit-content;">Save Attendance Policy</button>
             </form>
           </div>
 

@@ -93,6 +93,15 @@
         </div>
       </div>
 
+      <!-- WORKFORCE SECTION TABS -->
+      <div id="workforceTabs" style="display:flex; gap:8px; margin-bottom:20px; flex-wrap:wrap;">
+        <button type="button" class="pill-btn pill-btn-emerald wf-tab-btn" data-wf-tab="directory">👥 Directory</button>
+        <button type="button" class="pill-btn pill-btn-light wf-tab-btn" data-wf-tab="teams">🤝 Teams</button>
+        <button type="button" class="pill-btn pill-btn-light wf-tab-btn" data-wf-tab="schedules">🗓️ Schedules &amp; Shifts</button>
+        <button type="button" class="pill-btn pill-btn-light wf-tab-btn" data-wf-tab="attendance">🕒 Attendance &amp; Corrections</button>
+      </div>
+
+      <div id="wf-panel-directory">
       <!-- CARD VIEW CONTAINER -->
       <div class="employee-cards-grid" id="cardViewContainer">
         <div class="empty-state" style="grid-column: 1 / -1;">Loading employees...</div>
@@ -116,6 +125,120 @@
             <tr><td colspan="7" class="empty-state">Loading employees...</td></tr>
           </tbody>
         </table>
+      </div>
+      </div>
+
+      <!-- TEAMS PANEL -->
+      <div id="wf-panel-teams" style="display:none;">
+        <div class="neu-panel" style="margin-bottom:20px;">
+          <h3 style="font-size:16px; margin-bottom:12px;">Create Team</h3>
+          <form id="createTeamForm" style="display:grid; grid-template-columns:1.2fr 1fr 1.2fr auto; gap:10px; align-items:end;">
+            <div>
+              <label style="font-size:11.5px; font-weight:600; color:var(--text-secondary);">Team Name *</label>
+              <div class="neu-inset" style="padding:8px 12px; margin-top:4px;">
+                <input type="text" id="teamNameInput" required placeholder="e.g. Night Maintenance Crew" style="border:none; background:transparent; outline:none; width:100%;">
+              </div>
+            </div>
+            <div>
+              <label style="font-size:11.5px; font-weight:600; color:var(--text-secondary);">Primary Zone</label>
+              <select class="filter-select" id="teamZoneSelect" style="width:100%; margin-top:4px;"><option value="">— Any —</option></select>
+            </div>
+            <div>
+              <label style="font-size:11.5px; font-weight:600; color:var(--text-secondary);">Description</label>
+              <div class="neu-inset" style="padding:8px 12px; margin-top:4px;">
+                <input type="text" id="teamDescInput" placeholder="Optional" style="border:none; background:transparent; outline:none; width:100%;">
+              </div>
+            </div>
+            <button type="submit" class="pill-btn pill-btn-emerald">+ Create Team</button>
+          </form>
+        </div>
+        <div id="teamsListContainer" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(320px, 1fr)); gap:16px;"></div>
+      </div>
+
+      <!-- SCHEDULES PANEL -->
+      <div id="wf-panel-schedules" style="display:none;">
+        <div class="neu-panel" style="margin-bottom:20px;">
+          <h3 style="font-size:16px; margin-bottom:12px;">Create Work Schedule / Shift</h3>
+          <form id="createScheduleForm" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; align-items:end;">
+            <div>
+              <label style="font-size:11.5px; font-weight:600; color:var(--text-secondary);">Shift Name *</label>
+              <div class="neu-inset" style="padding:8px 12px; margin-top:4px;">
+                <input type="text" id="schedNameInput" required placeholder="e.g. Morning Shift" style="border:none; background:transparent; outline:none; width:100%;">
+              </div>
+            </div>
+            <div>
+              <label style="font-size:11.5px; font-weight:600; color:var(--text-secondary);">Zone</label>
+              <select class="filter-select" id="schedZoneSelect" style="width:100%; margin-top:4px;"><option value="">— Any —</option></select>
+            </div>
+            <div>
+              <label style="font-size:11.5px; font-weight:600; color:var(--text-secondary);">Start Time *</label>
+              <div class="neu-inset" style="padding:8px 12px; margin-top:4px;">
+                <input type="time" id="schedStartInput" required value="08:00" style="border:none; background:transparent; outline:none; width:100%;">
+              </div>
+            </div>
+            <div>
+              <label style="font-size:11.5px; font-weight:600; color:var(--text-secondary);">End Time *</label>
+              <div class="neu-inset" style="padding:8px 12px; margin-top:4px;">
+                <input type="time" id="schedEndInput" required value="16:00" style="border:none; background:transparent; outline:none; width:100%;">
+              </div>
+            </div>
+            <div>
+              <label style="font-size:11.5px; font-weight:600; color:var(--text-secondary);">Timezone *</label>
+              <div class="neu-inset" style="padding:8px 12px; margin-top:4px;">
+                <input type="text" id="schedTzInput" required value="UTC" placeholder="UTC or Asia/Kolkata" style="border:none; background:transparent; outline:none; width:100%;">
+              </div>
+            </div>
+            <div>
+              <label style="font-size:11.5px; font-weight:600; color:var(--text-secondary);">Start Date *</label>
+              <div class="neu-inset" style="padding:8px 12px; margin-top:4px;">
+                <input type="date" id="schedEffStartInput" required style="border:none; background:transparent; outline:none; width:100%;">
+              </div>
+            </div>
+            <button type="submit" class="pill-btn pill-btn-emerald">+ Create Shift</button>
+          </form>
+        </div>
+        <div id="schedulesListContainer" style="display:flex; flex-direction:column; gap:14px;"></div>
+      </div>
+
+      <!-- ATTENDANCE & CORRECTIONS PANEL -->
+      <div id="wf-panel-attendance" style="display:none;">
+        <div id="attOverviewKpis" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:12px; margin-bottom:20px;"></div>
+        <div class="neu-panel" style="padding:0; overflow-x:auto; margin-bottom:20px;">
+          <div style="padding:14px 18px; border-bottom:1px solid var(--status-neutral-bg); font-weight:700;">Today's Workforce Attendance</div>
+          <table style="width:100%; border-collapse:collapse; font-size:13px;">
+            <thead>
+              <tr style="background:rgba(234,230,220,0.4); text-align:left; font-size:11.5px; color:var(--text-secondary); text-transform:uppercase;">
+                <th style="padding:12px 16px;">Employee</th>
+                <th style="padding:12px 16px;">Primary Zone</th>
+                <th style="padding:12px 16px;">Status</th>
+                <th style="padding:12px 16px;">Verification</th>
+                <th style="padding:12px 16px;">Check-In</th>
+                <th style="padding:12px 16px;">Recorded</th>
+                <th style="padding:12px 16px;">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="attOverviewTableBody">
+              <tr><td colspan="7" style="padding:20px; text-align:center; color:var(--text-tertiary);">Loading attendance...</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="neu-panel" style="padding:0; overflow-x:auto;">
+          <div style="padding:14px 18px; border-bottom:1px solid var(--status-neutral-bg); font-weight:700;">Pending Attendance Corrections</div>
+          <table style="width:100%; border-collapse:collapse; font-size:13px;">
+            <thead>
+              <tr style="background:rgba(234,230,220,0.4); text-align:left; font-size:11.5px; color:var(--text-secondary); text-transform:uppercase;">
+                <th style="padding:12px 16px;">Employee</th>
+                <th style="padding:12px 16px;">Date</th>
+                <th style="padding:12px 16px;">Reason</th>
+                <th style="padding:12px 16px;">Status</th>
+                <th style="padding:12px 16px;">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="attCorrectionsTableBody">
+              <tr><td colspan="5" style="padding:20px; text-align:center; color:var(--text-tertiary);">Loading corrections...</td></tr>
+            </tbody>
+          </table>
+        </div>
       </div>
 
     </main>

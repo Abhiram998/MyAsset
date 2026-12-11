@@ -315,9 +315,34 @@
           `;
         }
 
+        let geofenceHtml = '';
+        if (canManage) {
+          geofenceHtml = `
+            <form id="zoneGeofenceForm" data-zone-id="${Number(zoneId)}" style="background:rgba(234,230,220,0.35); border-radius:10px; padding:12px; margin-bottom:14px;">
+              <div style="font-size:12px; font-weight:700; color:var(--text-secondary); text-transform:uppercase; margin-bottom:8px;">GPS Geofence Settings</div>
+              <div style="display:grid; grid-template-columns:1fr 1fr 1fr auto; gap:8px; align-items:end;">
+                <div>
+                  <label style="font-size:11px; color:var(--text-secondary);">Latitude</label>
+                  <input type="number" step="any" id="zoneGeoLat" value="${zone.latitude != null ? Number(zone.latitude) : ''}" placeholder="e.g. 28.6139" style="width:100%; padding:6px; border-radius:6px; border:1px solid #ccc; font-size:12px;">
+                </div>
+                <div>
+                  <label style="font-size:11px; color:var(--text-secondary);">Longitude</label>
+                  <input type="number" step="any" id="zoneGeoLng" value="${zone.longitude != null ? Number(zone.longitude) : ''}" placeholder="e.g. 77.2090" style="width:100%; padding:6px; border-radius:6px; border:1px solid #ccc; font-size:12px;">
+                </div>
+                <div>
+                  <label style="font-size:11px; color:var(--text-secondary);">Radius (m)</label>
+                  <input type="number" min="10" max="50000" id="zoneGeoRadius" value="${zone.geofence_radius_m != null ? Number(zone.geofence_radius_m) : 150}" style="width:100%; padding:6px; border-radius:6px; border:1px solid #ccc; font-size:12px;">
+                </div>
+                <button type="submit" class="pill-btn pill-btn-emerald" style="padding:6px 12px; font-size:11.5px;">Save Geo</button>
+              </div>
+            </form>
+          `;
+        }
+
         modalContent.innerHTML = `
           ${respBanner}
           ${manageLeadHtml}
+          ${geofenceHtml}
           <div style="margin-bottom: 16px;">
             <h4 style="font-size: 14px; font-weight: 700; margin-bottom: 8px;">Stationed Assets (${assets.length})</h4>
             <div style="max-height: 180px; overflow-y: auto; background: rgba(234,230,220,0.3); border-radius: 8px; padding: 8px;">
@@ -438,6 +463,32 @@
         } catch (err) {
           window.showToast?.(err.message, 'error');
         }
+      }
+    });
+
+    document.getElementById('siteDetailsModal')?.addEventListener('submit', async (e) => {
+      const form = e.target.closest('#zoneGeofenceForm');
+      if (!form) return;
+      e.preventDefault();
+      const zoneId = form.getAttribute('data-zone-id');
+      const latRaw = document.getElementById('zoneGeoLat').value;
+      const lngRaw = document.getElementById('zoneGeoLng').value;
+      const radRaw = document.getElementById('zoneGeoRadius').value;
+      const res = await fetch(`/api/v1/zones/${encodeURIComponent(zoneId)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          latitude: latRaw !== '' ? Number(latRaw) : null,
+          longitude: lngRaw !== '' ? Number(lngRaw) : null,
+          geofence_radius_m: radRaw !== '' ? Number(radRaw) : 150
+        })
+      });
+      if (res.ok) {
+        window.showToast?.('Zone geofence saved', 'success');
+        await loadZones();
+      } else {
+        const d = await res.json().catch(() => ({}));
+        window.showToast?.(d.error || 'Failed to save geofence', 'error');
       }
     });
   });

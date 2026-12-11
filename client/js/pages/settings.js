@@ -229,8 +229,51 @@
     }
   }
 
+  async function loadAttendancePolicy() {
+    try {
+      const res = await fetch('/api/v1/config');
+      if (!res.ok) return;
+      const cfg = await res.json();
+      const att = cfg.policies?.attendance || {};
+      const modeEl = document.getElementById('attPolicyMode');
+      const radEl = document.getElementById('attGeoRadius');
+      const tolEl = document.getElementById('attGeoTolerance');
+      const brkEl = document.getElementById('attAllowBreaks');
+      if (modeEl && att.mode) modeEl.value = att.mode;
+      if (radEl && att.gps_radius_meters) radEl.value = att.gps_radius_meters;
+      if (tolEl && att.gps_accuracy_tolerance_meters) tolEl.value = att.gps_accuracy_tolerance_meters;
+      if (brkEl) brkEl.checked = att.allow_breaks !== false;
+    } catch (_) {}
+  }
+
+  async function handleSaveAttendancePolicy(e) {
+    e.preventDefault();
+    const payload = {
+      policies: {
+        attendance: {
+          mode: document.getElementById('attPolicyMode').value,
+          gps_radius_meters: Number(document.getElementById('attGeoRadius').value) || 150,
+          gps_accuracy_tolerance_meters: Number(document.getElementById('attGeoTolerance').value) || 200,
+          allow_breaks: !!document.getElementById('attAllowBreaks').checked
+        }
+      }
+    };
+    const res = await fetch('/api/v1/config', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (res.ok) {
+      window.showToast('Attendance policy saved', 'success');
+    } else {
+      const err = await res.json().catch(() => ({}));
+      window.showToast(err.error || 'Failed to save attendance policy', 'error');
+    }
+  }
+
   bindTabs();
   document.getElementById('companySettingsForm')?.addEventListener('submit', handleSaveCompany);
+  document.getElementById('attendancePolicyForm')?.addEventListener('submit', handleSaveAttendancePolicy);
   document.getElementById('notificationSettingsForm')?.addEventListener('submit', handleSaveNotifications);
   document.getElementById('roleLabelsForm')?.addEventListener('submit', handleSaveRoleLabels);
   document.getElementById('resetRoleLabelsBtn')?.addEventListener('click', handleResetRoleLabels);
@@ -243,6 +286,6 @@
     const isAdmin = window.currentUser && window.currentUser.role_name === 'ADMIN';
     const addBtn = document.getElementById('openAddUserModalBtn');
     if (addBtn && !isAdmin) addBtn.style.display = 'none';
-    Promise.all([loadCompanySettings(), loadUsers(), loadRfid(), loadRoleLabels()]);
+    Promise.all([loadCompanySettings(), loadUsers(), loadRfid(), loadRoleLabels(), loadAttendancePolicy()]);
   });
 })();
