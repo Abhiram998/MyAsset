@@ -94,12 +94,15 @@ class MaintenanceController {
             const db = connect();
             const asset = await assertAssetInOrg(db, asset_id, req.user.organization_id);
 
+            const responsibilityService = require('../services/responsibility.service');
             if (req.user.role_name === 'FIELD WORKER') {
                 const isAssignee = await db.prepare(`SELECT 1 FROM assignments WHERE asset_id = ? AND employee_id = ? AND returned_at IS NULL`).get(Number(asset_id), req.user.employee_id);
                 if (!isAssignee) return res.status(403).json({ error: 'You can only create requests for your assigned assets' });
             } else if (req.user.role_name === 'SITE / CREW SUPERVISOR') {
-                const inZone = asset.zone_id ? await db.prepare(`SELECT 1 FROM employee_zones WHERE employee_id = ? AND zone_id = ?`).get(req.user.employee_id, asset.zone_id) : null;
-                if (!inZone) return res.status(403).json({ error: 'You can only create maintenance requests for assets in your assigned zones' });
+                const effectiveZones = await responsibilityService.getEffectiveZonesForUser(req.user);
+                if (!asset.zone_id || !effectiveZones.includes(Number(asset.zone_id))) {
+                    return res.status(403).json({ error: 'You can only create maintenance requests for assets in your assigned zones' });
+                }
             }
 
             const requestData = {
@@ -109,11 +112,24 @@ class MaintenanceController {
                 priority
             };
             const id = await maintenanceRepository.createRequest(requestData, req.user);
+            const routedTo = await responsibilityService.resolveResponsibleUser({
+                organizationId: req.user.organization_id,
+                zoneId: asset.zone_id,
+                operationType: 'MAINTENANCE_REQUESTS'
+            });
 
             const activityService = require('../services/activity.service');
+            const auditService = require('../services/audit.service');
             await activityService.logActivity(req.user, 'CREATED_MAINTENANCE_REQUEST', requestData.asset_id, null, null, requestData.description);
+            await auditService.record({
+                actor: req.user,
+                action: 'CREATED_MAINTENANCE_REQUEST',
+                entityType: 'maintenance_request',
+                entityId: id,
+                newState: { asset_id: requestData.asset_id, priority: requestData.priority, routed_source: routedTo.source, routed_user_id: routedTo.user?.user_id || null }
+            });
 
-            res.status(201).json({ id, message: 'Maintenance request created successfully' });
+            res.status(201).json({ id, message: 'Maintenance request created successfully', routed_to: routedTo });
         } catch (error) {
             res.status(error.status || 500).json({ error: error.status ? error.message : 'Failed to create maintenance request' });
         }

@@ -104,12 +104,20 @@ class AuthController {
             return res.status(401).json({ error: 'User no longer exists' });
         }
         const csrfToken = issueCsrfToken(req, res);
+        let roleLabels = {};
+        try {
+            const configService = require('../services/config.service');
+            const cfg = await configService.getOrganizationConfig(freshUser.organization_id);
+            roleLabels = cfg.role_labels || {};
+        } catch (_) {}
         res.json({
             user: {
                 id: freshUser.id,
                 email: freshUser.email,
                 role: freshUser.role_name,
                 role_name: freshUser.role_name,
+                role_display_name: roleLabels[freshUser.role_name] || freshUser.role_name,
+                role_labels: roleLabels,
                 organization_id: freshUser.organization_id,
                 employee_id: freshUser.employee_id,
                 first_name: freshUser.first_name || '',

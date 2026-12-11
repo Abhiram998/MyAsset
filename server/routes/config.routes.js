@@ -18,4 +18,7 @@ router.post('/location-types', requireRole(['ADMIN', 'OPERATIONS MANAGER']), con
 router.get('/work-types', configController.getWorkTypes);
 router.post('/work-types', requireRole(['ADMIN', 'OPERATIONS MANAGER']), configController.createWorkType);
 
+router.put('/role-labels', requireRole(['ADMIN']), configController.updateRoleLabels);
+router.post('/role-labels/reset', requireRole(['ADMIN']), configController.resetRoleLabels);
+
 module.exports = router;

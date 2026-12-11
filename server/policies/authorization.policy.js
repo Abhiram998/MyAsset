@@ -69,10 +69,10 @@ function canModifyTaskChecklistStructure(user) {
 
 function canToggleTaskChecklist(user, task) {
     if (!user || !task) return false;
-    if (isAdminOrOps(user) || user.role_name === ROLES.SUPERVISOR || user.role_name === ROLES.MAINTENANCE) {
+    if (isAdminOrOps(user) || user.role_name === ROLES.SUPERVISOR) {
         return true;
     }
-    if (user.role_name === ROLES.FIELD_WORKER) {
+    if (user.role_name === ROLES.FIELD_WORKER || user.role_name === ROLES.MAINTENANCE) {
         return Number(task.assignee_id) === Number(user.employee_id);
     }
     return false;

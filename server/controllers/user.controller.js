@@ -220,6 +220,9 @@ class UserController {
             });
             await runTx();
 
+            const responsibilityService = require('../services/responsibility.service');
+            await responsibilityService.handleUserLifecycleChange(req.user.organization_id, Number(userId), `Role changed to ${roleRecord.name}`);
+
             const activityService = require('../services/activity.service');
             await activityService.logActivity(req.user, 'UPDATED_USER_ROLE', null, null, null, `User ID ${userId} role changed to ${roleRecord.name}`);
 
@@ -278,6 +281,11 @@ class UserController {
                 });
             });
             await runTx();
+
+            if (!is_active) {
+                const responsibilityService = require('../services/responsibility.service');
+                await responsibilityService.handleUserLifecycleChange(req.user.organization_id, userId, 'Account deactivated');
+            }
 
             const activityService = require('../services/activity.service');
             await activityService.logActivity(

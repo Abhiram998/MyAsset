@@ -28,6 +28,14 @@ const DEFAULT_POLICIES = Object.freeze({
     asset_security: { ble_enabled: false, signal_loss_grace_seconds: 120, require_transfer_approval: true }
 });
 
+const DEFAULT_ROLE_LABELS = Object.freeze({
+    'ADMIN': 'Admin',
+    'OPERATIONS MANAGER': 'Operations Manager',
+    'SITE / CREW SUPERVISOR': 'Site / Crew Supervisor',
+    'MAINTENANCE STAFF': 'Maintenance Staff',
+    'FIELD WORKER': 'Field Worker'
+});
+
 const INDUSTRY_PRESETS = Object.freeze({
     general: {
         id: 'general',
@@ -77,5 +85,6 @@ module.exports = {
     MODULE_DEFINITIONS,
     DEFAULT_MODULES,
     DEFAULT_POLICIES,
+    DEFAULT_ROLE_LABELS,
     INDUSTRY_PRESETS
 };

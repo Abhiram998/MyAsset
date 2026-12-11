@@ -1,4 +1,5 @@
 const { connect } = require('../db/database');
+const responsibilityService = require('../services/responsibility.service');
 
 class TaskRepository {
     async findAll(user, filters = {}) {
@@ -19,14 +20,19 @@ class TaskRepository {
         const params = [user.organization_id];
 
         if (user.role_name === 'SITE / CREW SUPERVISOR') {
+            const zoneIds = await responsibilityService.getEffectiveZonesForUser(user);
+            if (!zoneIds.length) {
+                return [];
+            }
+            const placeholders = zoneIds.map(() => '?').join(',');
             query += ` AND (
-                t.zone_id IN (SELECT zone_id FROM employee_zones WHERE employee_id = ?) 
+                t.zone_id IN (${placeholders})
                 OR t.assignee_id IN (
-                    SELECT employee_id FROM employee_zones 
-                    WHERE zone_id IN (SELECT zone_id FROM employee_zones WHERE employee_id = ?)
+                    SELECT employee_id FROM employee_zones
+                    WHERE zone_id IN (${placeholders})
                 )
             )`;
-            params.push(user.employee_id, user.employee_id);
+            params.push(...zoneIds, ...zoneIds);
         } else if (user.role_name === 'MAINTENANCE STAFF') {
             query += ` AND (
                 t.asset_id IN (SELECT asset_id FROM maintenance_schedules) 

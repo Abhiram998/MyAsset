@@ -87,6 +87,25 @@ class ConfigController {
             res.status(500).json({ error: 'Failed to create work type' });
         }
     }
+
+    async updateRoleLabels(req, res) {
+        try {
+            const labels = (req.body && req.body.role_labels) ? req.body.role_labels : (req.body || {});
+            const updated = await configService.updateRoleLabels(req.user, labels);
+            res.json(updated);
+        } catch (err) {
+            res.status(err.status || 500).json({ error: err.status ? err.message : 'Failed to update role display names' });
+        }
+    }
+
+    async resetRoleLabels(req, res) {
+        try {
+            const updated = await configService.resetRoleLabels(req.user);
+            res.json(updated);
+        } catch (err) {
+            res.status(err.status || 500).json({ error: err.status ? err.message : 'Failed to reset role display names' });
+        }
+    }
 }
 
 module.exports = new ConfigController();
