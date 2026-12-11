@@ -1,4 +1,7 @@
 const taskRepository = require('../repositories/task.repository');
+const taskVerificationService = require('../services/taskVerification.service');
+const workOrderService = require('../services/workOrder.service');
+const { normalizeTaskStatus } = require('../policies/workLifecycle.policy');
 const { connect } = require('../db/database');
 const { assertAssetInOrg, assertEmployeeInOrg, assertZoneInOrg } = require('../utils/tenantScope');
 const {
@@ -8,6 +11,43 @@ const {
     canToggleTaskChecklist,
     canAddTaskEvidence
 } = require('../policies/authorization.policy');
+
+function parseMultipartSingleFile(req) {
+    const ct = String(req.headers['content-type'] || '');
+    const m = ct.match(/boundary=(?:"([^"]+)"|([^;\s]+))/i);
+    if (!m || !Buffer.isBuffer(req.body)) return null;
+    const boundary = Buffer.from('--' + (m[1] || m[2]));
+    const parts = [];
+    let pos = req.body.indexOf(boundary);
+    while (pos !== -1) {
+        const next = req.body.indexOf(boundary, pos + boundary.length);
+        if (next === -1) break;
+        const slice = req.body.slice(pos + boundary.length + 2, next - 2); // strip leading/trailing CRLF
+        if (slice.length > 0) parts.push(slice);
+        pos = next;
+    }
+    let fileResult = null;
+    let evidenceType = 'PHOTO';
+    for (const part of parts) {
+        const headerEnd = part.indexOf(Buffer.from('\r\n\r\n'));
+        if (headerEnd === -1) continue;
+        const headerStr = part.slice(0, headerEnd).toString('utf8');
+        const bodyBuf = part.slice(headerEnd + 4);
+        const nameMatch = headerStr.match(/name="([^"]+)"/i);
+        const fileMatch = headerStr.match(/filename="([^"]*)"/i);
+        const typeMatch = headerStr.match(/Content-Type:\s*([^\r\n]+)/i);
+        if (nameMatch && nameMatch[1] === 'evidence_type') {
+            evidenceType = bodyBuf.toString('utf8').trim();
+        } else if (fileMatch) {
+            fileResult = {
+                filename: fileMatch[1],
+                mimeType: typeMatch ? typeMatch[1].trim() : 'application/octet-stream',
+                buffer: bodyBuf
+            };
+        }
+    }
+    return fileResult ? { ...fileResult, evidence_type: evidenceType } : null;
+}
 
 class TaskController {
     async getAllTasks(req, res) {
@@ -93,16 +133,24 @@ class TaskController {
                 return res.status(decision.code || 403).json({ error: decision.reason });
             }
 
-            let timestampField = null;
-            if (status === 'IN PROGRESS' && task.status === 'ASSIGNED') timestampField = 'started_at';
-            if (status === 'COMPLETED') timestampField = 'completed_at';
+            const canonicalStatus = normalizeTaskStatus(status);
+            if (!canonicalStatus) {
+                return res.status(400).json({ error: `Invalid task status: ${status}` });
+            }
 
-            await taskRepository.updateStatus(taskId, req.user.organization_id, status, timestampField);
+            let timestampField = null;
+            if (canonicalStatus === 'IN_PROGRESS' && (task.status === 'ASSIGNED' || task.status === 'CREATED')) timestampField = 'started_at';
+            if (canonicalStatus === 'COMPLETED') timestampField = 'completed_at';
+
+            await taskRepository.updateStatus(taskId, req.user.organization_id, canonicalStatus, timestampField);
+            if (task.work_order_id) {
+                await workOrderService.syncWorkOrderProgressStatus(task.work_order_id, req.user.organization_id);
+            }
 
             const activityService = require('../services/activity.service');
-            await activityService.logActivity(req.user, `UPDATED_TASK_STATUS_TO_${status.replace(/\s+/g, '_')}`, task.asset_id, taskId, task.zone_id, `Task "${task.title}" status changed to ${status}`);
+            await activityService.logActivity(req.user, `UPDATED_TASK_STATUS_TO_${canonicalStatus.replace(/\s+/g, '_')}`, task.asset_id, taskId, task.zone_id, `Task "${task.title}" status changed to ${canonicalStatus}`);
 
-            res.json({ message: 'Task status updated successfully', status });
+            res.json({ message: 'Task status updated successfully', status: canonicalStatus });
         } catch (error) {
             res.status(500).json({ error: 'Failed to update task status' });
         }
@@ -167,6 +215,69 @@ class TaskController {
             res.status(201).json({ id, message: 'Evidence recorded' });
         } catch (error) {
             res.status(500).json({ error: 'Failed to record evidence' });
+        }
+    }
+
+    async uploadEvidence(req, res) {
+        try {
+            const taskId = Number(req.params.id);
+            let parsed = null;
+            if (String(req.headers['content-type'] || '').includes('multipart/form-data')) {
+                parsed = parseMultipartSingleFile(req);
+            } else if (req.body && req.body.content_base64) {
+                parsed = {
+                    filename: req.body.filename || 'evidence.bin',
+                    mimeType: req.body.mime_type || 'application/octet-stream',
+                    buffer: Buffer.from(String(req.body.content_base64), 'base64'),
+                    evidence_type: req.body.evidence_type || 'PHOTO'
+                };
+            }
+            if (!parsed) {
+                return res.status(400).json({ error: 'No valid file upload payload provided' });
+            }
+            const created = await taskVerificationService.uploadEvidenceFile(req.user, taskId, parsed);
+            res.status(201).json(created);
+        } catch (error) {
+            res.status(error.status || 500).json({ error: error.status ? error.message : 'Failed to upload evidence' });
+        }
+    }
+
+    async downloadEvidence(req, res) {
+        try {
+            const { evidence, buffer } = await taskVerificationService.downloadEvidenceFile(req.user, req.params.evidenceId);
+            res.setHeader('Content-Type', evidence.mime_type || 'application/octet-stream');
+            res.setHeader('X-Content-Type-Options', 'nosniff');
+            res.setHeader('Content-Disposition', `attachment; filename="${evidence.original_filename || 'evidence'}"`);
+            res.send(buffer);
+        } catch (error) {
+            res.status(error.status || 500).json({ error: error.status ? error.message : 'Failed to retrieve evidence' });
+        }
+    }
+
+    async submitTask(req, res) {
+        try {
+            const result = await taskVerificationService.submitTask(req.user, Number(req.params.id), req.body || {});
+            res.status(201).json(result);
+        } catch (error) {
+            res.status(error.status || 500).json({ error: error.status ? error.message : 'Failed to submit task' });
+        }
+    }
+
+    async verifyTask(req, res) {
+        try {
+            const updated = await taskVerificationService.verifyOrRejectTask(req.user, Number(req.params.id), req.body || {});
+            res.json(updated);
+        } catch (error) {
+            res.status(error.status || 500).json({ error: error.status ? error.message : 'Failed to verify task' });
+        }
+    }
+
+    async offlineSync(req, res) {
+        try {
+            const results = await taskVerificationService.syncOfflineWorkEvents(req.user, req.body?.events);
+            res.json({ results });
+        } catch (error) {
+            res.status(error.status || 500).json({ error: error.status ? error.message : 'Failed to sync offline task events' });
         }
     }
 }

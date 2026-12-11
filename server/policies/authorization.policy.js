@@ -14,28 +14,37 @@ function isAdminOrOps(user) {
     return Boolean(user && (user.role_name === ROLES.ADMIN || user.role_name === ROLES.OPS_MANAGER));
 }
 
+const { normalizeTaskStatus, validateTaskTransition } = require('./workLifecycle.policy');
+
 function canTransitionTaskStatus(user, task, targetStatus) {
     if (!user || !task) return { allowed: false, reason: 'Missing user or task context' };
 
-    const validTransitions = {
-        'ASSIGNED': ['IN PROGRESS'],
-        'IN PROGRESS': ['VERIFICATION'],
-        'VERIFICATION': ['COMPLETED', 'IN PROGRESS']
-    };
-    const allowedNext = validTransitions[task.status] || [];
-    if (!allowedNext.includes(targetStatus)) {
-        return { allowed: false, code: 409, reason: `Invalid transition from ${task.status} to ${targetStatus}` };
+    const check = validateTaskTransition(task.status, targetStatus);
+    if (!check.valid) {
+        return { allowed: false, code: check.status || 409, reason: check.error };
     }
+    const cur = check.current;
+    const nxt = check.next;
 
-    // Verification/rejection is strictly restricted to supervisory/management roles
-    if (task.status === 'VERIFICATION' && (targetStatus === 'COMPLETED' || targetStatus === 'IN PROGRESS')) {
+    // Verification / rejection / hold / cancel from SUBMITTED is restricted to supervisory/management roles
+    if (cur === 'SUBMITTED' && ['VERIFIED', 'COMPLETED', 'CORRECTION_REQUESTED', 'IN_PROGRESS'].includes(nxt)) {
+        if (Number(task.assignee_id) === Number(user.employee_id)) {
+            return { allowed: false, code: 403, reason: 'Workers cannot verify or approve their own submitted work' };
+        }
         if (isAdminOrOps(user) || user.role_name === ROLES.SUPERVISOR) {
             return { allowed: true };
         }
         return { allowed: false, code: 403, reason: 'Only Supervisors or Operations Management can verify or reject completed work' };
     }
 
-    // Execution transitions (ASSIGNED -> IN PROGRESS -> VERIFICATION)
+    if (nxt === 'VERIFIED' || nxt === 'COMPLETED' || nxt === 'CANCELLED') {
+        if (isAdminOrOps(user) || user.role_name === ROLES.SUPERVISOR) {
+            return { allowed: true };
+        }
+        return { allowed: false, code: 403, reason: 'Only Supervisors or Operations Management can complete or cancel tasks' };
+    }
+
+    // Execution transitions (CREATED/ASSIGNED -> IN_PROGRESS -> SUBMITTED, or CORRECTION_REQUESTED -> IN_PROGRESS -> SUBMITTED)
     if (isAdminOrOps(user) || user.role_name === ROLES.SUPERVISOR || user.role_name === ROLES.MAINTENANCE) {
         return { allowed: true };
     }

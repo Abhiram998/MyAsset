@@ -67,14 +67,26 @@ class TaskRepository {
 
     async create(taskData) {
         const db = connect();
-        const { organization_id, asset_id, title, description, status, assignee_id, zone_id, due_date, created_by_id, checklists } = taskData;
+        const {
+            organization_id, work_order_id = null, asset_id, title, description,
+            status, priority = 'MEDIUM', assignee_id, zone_id, due_date, created_by_id,
+            verification_requirements_json = null, checklists
+        } = taskData;
         
         let taskId;
         const tx = db.transaction(async () => {
             const result = await db.prepare(`
-                INSERT INTO tasks (organization_id, asset_id, title, description, status, assignee_id, zone_id, due_date, created_by_id)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-            `).run(organization_id, asset_id || null, title, description || null, status || 'ASSIGNED', assignee_id || null, zone_id || null, due_date || null, created_by_id);
+                INSERT INTO tasks (
+                    organization_id, work_order_id, asset_id, title, description,
+                    status, priority, assignee_id, zone_id, due_date, created_by_id,
+                    verification_requirements_json, updated_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+            `).run(
+                organization_id, work_order_id, asset_id || null, title, description || null,
+                status || 'ASSIGNED', priority, assignee_id || null, zone_id || null,
+                due_date || null, created_by_id, verification_requirements_json
+            );
             
             taskId = result.lastInsertRowid;
 
@@ -114,12 +126,16 @@ class TaskRepository {
         if (user.role_name === 'FIELD WORKER') {
             if (task.assignee_id !== user.employee_id) return null;
         } else if (user.role_name === 'SITE / CREW SUPERVISOR') {
-            const inZone = await db.prepare(`SELECT 1 FROM employee_zones WHERE employee_id = ? AND zone_id = ?`).get(user.employee_id, task.zone_id);
-            const inCrew = await db.prepare(`
-                SELECT 1 FROM employee_zones 
-                WHERE employee_id = ? 
-                AND zone_id IN (SELECT zone_id FROM employee_zones WHERE employee_id = ?)
-            `).get(task.assignee_id, user.employee_id);
+            const effectiveZones = await responsibilityService.getEffectiveZonesForUser(user);
+            const inZone = task.zone_id && effectiveZones.includes(Number(task.zone_id));
+            let inCrew = false;
+            if (!inZone && task.assignee_id && effectiveZones.length > 0) {
+                const placeholders = effectiveZones.map(() => '?').join(',');
+                const row = await db.prepare(
+                    `SELECT 1 FROM employee_zones WHERE employee_id = ? AND zone_id IN (${placeholders})`
+                ).get(task.assignee_id, ...effectiveZones);
+                inCrew = Boolean(row);
+            }
             if (!inZone && !inCrew) return null;
         } else if (user.role_name === 'MAINTENANCE STAFF') {
             const inMaint = await db.prepare(`
@@ -140,6 +156,26 @@ class TaskRepository {
         task.evidence = await db.prepare(`
             SELECT * FROM task_evidence WHERE task_id = ? ORDER BY uploaded_at ASC
         `).all(taskId);
+
+        task.submissions = await db.prepare(`
+            SELECT ts.*, u.email as submitted_by_email
+            FROM task_submissions ts
+            JOIN users u ON ts.submitted_by_user_id = u.id
+            WHERE ts.task_id = ? AND ts.organization_id = ?
+            ORDER BY ts.attempt_number DESC
+        `).all(taskId, user.organization_id);
+
+        task.verification_history = await db.prepare(`
+            SELECT tvh.*, u.email as reviewer_email
+            FROM task_verification_history tvh
+            JOIN users u ON tvh.reviewer_user_id = u.id
+            WHERE tvh.task_id = ? AND tvh.organization_id = ?
+            ORDER BY tvh.created_at DESC
+        `).all(taskId, user.organization_id);
+
+        if (task.verification_requirements_json) {
+            try { task.verification_requirements = JSON.parse(task.verification_requirements_json); } catch (_) { task.verification_requirements = null; }
+        }
 
         return task;
     }

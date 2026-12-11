@@ -154,6 +154,7 @@ const reservationRoutes = require('./routes/reservation.routes');
 const teamRoutes = require('./routes/team.routes');
 const scheduleRoutes = require('./routes/schedule.routes');
 const attendanceRoutes = require('./routes/attendance.routes');
+const workOrderRoutes = require('./routes/workOrder.routes');
 
 // Ensure database migrations are run before handling API requests
 app.use('/api/v1', async (req, res, next) => {
@@ -197,6 +198,7 @@ app.use('/api/v1/reservations', reservationRoutes);
 app.use('/api/v1/teams', teamRoutes);
 app.use('/api/v1/schedules', scheduleRoutes);
 app.use('/api/v1/attendance', attendanceRoutes);
+app.use('/api/v1/work-orders', workOrderRoutes);
 
 // Root redirect
 app.get('/', (req, res) => {

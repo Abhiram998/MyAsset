@@ -32,13 +32,13 @@ async function assertAssetTypeInOrg(db, typeId, orgId) {
 }
 
 async function assertAssetInOrg(db, assetId, orgId) {
-    const row = await db.prepare('SELECT id, zone_id, status, asset_type_id FROM assets WHERE id = ? AND organization_id = ?').get(Number(assetId), orgId);
+    const row = await db.prepare('SELECT id, name, zone_id, status, asset_type_id, lifecycle_status, operational_condition FROM assets WHERE id = ? AND organization_id = ?').get(Number(assetId), orgId);
     if (!row) throw createHttpError(404, 'Asset not found in this organization');
     return row;
 }
 
 async function assertEmployeeInOrg(db, employeeId, orgId) {
-    const row = await db.prepare('SELECT id, user_id FROM employees WHERE id = ? AND organization_id = ?').get(Number(employeeId), orgId);
+    const row = await db.prepare('SELECT id, user_id, first_name, last_name, employment_status FROM employees WHERE id = ? AND organization_id = ?').get(Number(employeeId), orgId);
     if (!row) throw createHttpError(404, 'Employee not found in this organization');
     return row;
 }
