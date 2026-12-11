@@ -246,7 +246,27 @@ async function run() {
         });
         assert.strictEqual(crossOrgDel.status, 404);
 
-        // Valid delegation: Ops Manager delegates Zone Alpha-2 to Sam Sup for 1 hour
+        // Actual backend operation check: Worker self-approval blocked; assigned Supervisor verifies Zone A task
+        const taskZoneA = await (await fetch(`${API}/tasks`, {
+            method: 'POST', headers: mutHeaders(opsASess),
+            body: JSON.stringify({ title: 'Zone A Inspection', zone_id: zoneA.id, assignee_id: (await db.get('SELECT id FROM employees WHERE user_id = ?', [fwA.id])).id })
+        })).json();
+        await fetch(`${API}/tasks/${taskZoneA.id}/status`, { method: 'PATCH', headers: mutHeaders(fwASess), body: JSON.stringify({ status: 'IN PROGRESS' }) });
+        await fetch(`${API}/tasks/${taskZoneA.id}/status`, { method: 'PATCH', headers: mutHeaders(fwASess), body: JSON.stringify({ status: 'VERIFICATION' }) });
+        const selfVerify = await fetch(`${API}/tasks/${taskZoneA.id}/status`, { method: 'PATCH', headers: mutHeaders(fwASess), body: JSON.stringify({ status: 'COMPLETED' }) });
+        assert.strictEqual(selfVerify.status, 403, 'Worker self-approval must remain blocked');
+        const supVerify = await fetch(`${API}/tasks/${taskZoneA.id}/status`, { method: 'PATCH', headers: mutHeaders(supASess), body: JSON.stringify({ status: 'COMPLETED' }) });
+        assert.strictEqual(supVerify.status, 200, 'Assigned Supervisor must be able to verify Zone A task');
+
+        // Unassigned Supervisor cannot see Zone Alpha-2 tasks before delegation
+        const taskZone2A = await (await fetch(`${API}/tasks`, {
+            method: 'POST', headers: mutHeaders(opsASess),
+            body: JSON.stringify({ title: 'Zone Alpha-2 Inspection', zone_id: zone2A.id })
+        })).json();
+        const tasksBeforeDel = await (await fetch(`${API}/tasks`, { headers: { Cookie: supASess.cookie } })).json();
+        assert(!tasksBeforeDel.some(t => t.id === taskZone2A.id), 'Unassigned Supervisor must not see Zone Alpha-2 tasks');
+
+        // Valid delegation: Ops Manager delegates Zone Alpha-2 to Sam Sup for 1 hour (TASK_DISTRIBUTION only)
         const delRes = await fetch(`${API}/delegations`, {
             method: 'POST', headers: mutHeaders(opsASess),
             body: JSON.stringify({
@@ -259,6 +279,12 @@ async function run() {
         });
         assert.strictEqual(delRes.status, 201);
         const del = await delRes.json();
+
+        // Delegated Supervisor CAN now see Zone Alpha-2 task, but delegation does NOT grant EQUIPMENT_ISSUANCE
+        const tasksDuringDel = await (await fetch(`${API}/tasks`, { headers: { Cookie: supASess.cookie } })).json();
+        assert(tasksDuringDel.some(t => t.id === taskZone2A.id), 'Delegated Supervisor must see Zone Alpha-2 task while delegation active');
+        const unapprovedOp = await (await fetch(`${API}/responsibilities/resolve?zone_id=${zone2A.id}&operation=EQUIPMENT_ISSUANCE`, { headers: { Cookie: opsASess.cookie } })).json();
+        assert.notStrictEqual(unapprovedOp.source, 'DELEGATION', 'Delegation must grant only approved responsibilities');
 
         // Conflicting overlapping delegation rejected with 409
         const conflictDel = await fetch(`${API}/delegations`, {
@@ -278,7 +304,7 @@ async function run() {
         assert.strictEqual(resolvedDel.source, 'DELEGATION');
         assert.strictEqual(resolvedDel.user.user_id, supA.id);
 
-        // Revoke delegation -> immediately reverts to OPS_MANAGER_FALLBACK
+        // Revoke delegation -> immediately reverts to OPS_MANAGER_FALLBACK and removes Zone Alpha-2 task access
         const revokeRes = await fetch(`${API}/delegations/${del.id}/revoke`, {
             method: 'PATCH', headers: mutHeaders(opsASess), body: JSON.stringify({ reason: 'Coverage ended early' })
         });
@@ -287,9 +313,28 @@ async function run() {
         const afterRevoke = await (await fetch(`${API}/responsibilities/resolve?zone_id=${zone2A.id}`, { headers: { Cookie: opsASess.cookie } })).json();
         assert.strictEqual(afterRevoke.source, 'OPS_MANAGER_FALLBACK');
         assert.strictEqual(afterRevoke.user.user_id, opsA.id);
+        const tasksAfterRevoke = await (await fetch(`${API}/tasks`, { headers: { Cookie: supASess.cookie } })).json();
+        assert(!tasksAfterRevoke.some(t => t.id === taskZone2A.id), 'Revoked delegation must immediately remove Zone Alpha-2 task access');
+
+        // Expired delegation immediately ceases to authorize
+        const del2Res = await fetch(`${API}/delegations`, {
+            method: 'POST', headers: mutHeaders(opsASess),
+            body: JSON.stringify({
+                delegate_user_id: supA.id, zone_id: zone2A.id,
+                responsibilities: ['SUPERVISORY_COORDINATION'],
+                starts_at: new Date(Date.now() - 120000).toISOString(),
+                ends_at: new Date(Date.now() + 60000).toISOString(),
+                reason: 'Short window test'
+            })
+        });
+        assert.strictEqual(del2Res.status, 201);
+        const del2 = await del2Res.json();
+        await db.run('UPDATE responsibility_delegations SET ends_at = ? WHERE id = ?', [new Date(Date.now() - 1000).toISOString(), del2.id]);
+        const afterExpiry = await (await fetch(`${API}/responsibilities/resolve?zone_id=${zone2A.id}`, { headers: { Cookie: opsASess.cookie } })).json();
+        assert.strictEqual(afterExpiry.source, 'OPS_MANAGER_FALLBACK', 'Expired delegation must cease to authorize immediately');
 
         // =========================================================================
-        // 5. Supervisor Removal / Deactivation Fallback + Multiple Ops Managers Determinism
+        // 5. Supervisor Removal / Deactivation Fallback + Multiple Ops Managers Ambiguity Policy
         // =========================================================================
         // Remove Sam Sup from Zone Alpha -> reverts to Ops Manager fallback (preserving history)
         const remSup = await fetch(`${API}/responsibilities/remove`, {
@@ -297,30 +342,56 @@ async function run() {
             body: JSON.stringify({ zone_id: zoneA.id, responsibility_role: 'SUPERVISOR', reason: 'Reassigned' })
         });
         assert.strictEqual(remSup.status, 200);
-        // Note: Sam Sup is still in employee_zones from initial creation, so check historical row ended_at exists
         const histRow = await db.get(
             'SELECT * FROM location_responsibilities WHERE zone_id = ? AND user_id = ? AND is_active = 0',
             [zoneA.id, supA.id]
         );
         assert(histRow && histRow.ended_at, 'Removed responsibility must preserve historical ended_at record');
+        const afterRem = await (await fetch(`${API}/responsibilities/resolve?zone_id=${zoneA.id}`, { headers: { Cookie: opsASess.cookie } })).json();
+        assert.strictEqual(afterRem.source, 'OPS_MANAGER_FALLBACK');
+        assert.strictEqual(afterRem.user.user_id, opsA.id);
 
-        // Deactivate Sam Sup -> automatically ends any active responsibilities/delegations and falls back to Ops Manager
-        const deactSup = await fetch(`${API}/users/${supA.id}/status`, {
-            method: 'PATCH', headers: mutHeaders(activeAdminSession), body: JSON.stringify({ is_active: false })
+        // Role change on a delegated user invalidates their delegation
+        const del3Res = await fetch(`${API}/delegations`, {
+            method: 'POST', headers: mutHeaders(opsASess),
+            body: JSON.stringify({
+                delegate_user_id: supA.id, zone_id: zone2A.id,
+                responsibilities: ['SUPERVISORY_COORDINATION'],
+                starts_at: new Date().toISOString(),
+                ends_at: new Date(Date.now() + 3600000).toISOString(),
+                reason: 'Before role change'
+            })
         });
-        assert.strictEqual(deactSup.status, 200);
-        const afterDeact = await (await fetch(`${API}/responsibilities/resolve?zone_id=${zoneA.id}`, { headers: { Cookie: opsASess.cookie } })).json();
-        assert.strictEqual(afterDeact.source, 'OPS_MANAGER_FALLBACK');
-        assert.strictEqual(afterDeact.user.user_id, opsA.id);
+        assert.strictEqual(del3Res.status, 201);
+        const supRoleChange = await fetch(`${API}/users/${supA.id}/role`, {
+            method: 'PATCH', headers: mutHeaders(activeAdminSession), body: JSON.stringify({ role_name: 'FIELD WORKER' })
+        });
+        assert.strictEqual(supRoleChange.status, 200);
+        const afterRoleChange = await (await fetch(`${API}/responsibilities/resolve?zone_id=${zone2A.id}`, { headers: { Cookie: opsASess.cookie } })).json();
+        assert.strictEqual(afterRoleChange.source, 'OPS_MANAGER_FALLBACK', 'Role change must invalidate active delegation');
 
-        // Second Ops Manager in Org A -> deterministic resolution picks earliest active Ops Manager
+        // Second Ops Manager in Org A -> NO explicit assignment => RESPONSIBILITY_ASSIGNMENT_REQUIRED (never picks smallest ID!)
         const ops2Res = await fetch(`${API}/users`, {
             method: 'POST', headers: mutHeaders(activeAdminSession),
             body: JSON.stringify({ email: 'ops2@orga2.invalid', password: 'OpsPassword123!', role_name: 'OPERATIONS MANAGER', first_name: 'Oscar', last_name: 'Ops2' })
         });
         assert.strictEqual(ops2Res.status, 201);
-        const determ = await (await fetch(`${API}/responsibilities/resolve?zone_id=${zoneA.id}`, { headers: { Cookie: opsASess.cookie } })).json();
-        assert.strictEqual(determ.user.user_id, opsA.id, 'Deterministic fallback must consistently pick earliest active Ops Manager');
+        const ops2 = await ops2Res.json();
+        const ambiguous = await (await fetch(`${API}/responsibilities/resolve?zone_id=${zoneA.id}`, { headers: { Cookie: opsASess.cookie } })).json();
+        assert.strictEqual(ambiguous.resolved, false);
+        assert.strictEqual(ambiguous.reason, 'RESPONSIBILITY_ASSIGNMENT_REQUIRED');
+        assert.strictEqual(ambiguous.eligible_ops_manager_count, 2);
+
+        // Admin explicitly assigns Ops2 to Zone Alpha -> resolves to Ops2 (proving smallest user ID is not used)
+        const assignOps2 = await fetch(`${API}/responsibilities/assign`, {
+            method: 'POST', headers: mutHeaders(activeAdminSession),
+            body: JSON.stringify({ zone_id: zoneA.id, user_id: ops2.id, responsibility_role: 'OPERATIONS_MANAGER', reason: 'Explicit manager assignment' })
+        });
+        assert.strictEqual(assignOps2.status, 201);
+        const resolvedOps2 = await (await fetch(`${API}/responsibilities/resolve?zone_id=${zoneA.id}`, { headers: { Cookie: opsASess.cookie } })).json();
+        assert.strictEqual(resolvedOps2.resolved, true);
+        assert.strictEqual(resolvedOps2.source, 'ASSIGNED_OPERATIONS_MANAGER');
+        assert.strictEqual(resolvedOps2.user.user_id, ops2.id);
 
         // Maintenance Staff cannot create delegations or assign responsibilities
         const maintDel = await fetch(`${API}/delegations`, { method: 'GET', headers: { Cookie: maintASess.cookie } });

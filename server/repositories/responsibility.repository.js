@@ -95,17 +95,16 @@ class ResponsibilityRepository {
         );
     }
 
-    async findFallbackOperationsManager(organizationId) {
+    async listActiveOperationsManagers(organizationId) {
         const db = connect();
         const activeVal = db.isPostgres ? true : 1;
-        return await db.get(
+        return await db.all(
             `SELECT u.id as user_id, u.email, r.name as role_name, e.id as employee_id, e.first_name, e.last_name
              FROM users u
              JOIN roles r ON u.role_id = r.id
              LEFT JOIN employees e ON u.id = e.user_id
              WHERE u.organization_id = ? AND u.is_active = ? AND UPPER(r.name) = 'OPERATIONS MANAGER'
-             ORDER BY u.id ASC
-             LIMIT 1`,
+             ORDER BY u.id ASC`,
             [organizationId, activeVal]
         );
     }

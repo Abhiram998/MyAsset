@@ -245,36 +245,79 @@
     modalContent.innerHTML = '<div style="text-align: center; padding: 20px;">Loading site details...</div>';
     document.getElementById('siteDetailsModal').classList.add('open');
 
+    const canManage = window.currentUser && (window.currentUser.role_name === 'ADMIN' || window.currentUser.role_name === 'OPERATIONS MANAGER');
+
     try {
-      const [res, respRes] = await Promise.all([
+      const fetches = [
         fetch(`/api/v1/zones/${encodeURIComponent(zoneId)}`),
         fetch(`/api/v1/responsibilities/resolve?zone_id=${encodeURIComponent(zoneId)}`)
-      ]);
+      ];
+      if (canManage) {
+        fetches.push(fetch('/api/v1/employees'));
+      }
+      const [res, respRes, empsRes] = await Promise.all(fetches);
       if (res.ok) {
         const data = await res.json();
         const assets = data.assets || [];
         const crew = data.crew || [];
         const resolved = respRes.ok ? await respRes.json() : null;
+        const emps = (empsRes && empsRes.ok) ? (await empsRes.json() || []) : [];
 
         let respBanner = '';
         if (resolved) {
           if (resolved.resolved && resolved.user) {
             const u = resolved.user;
             const uName = ((u.first_name || '') + ' ' + (u.last_name || '')).trim() || u.email;
-            const srcLabel = resolved.source === 'DELEGATION' ? 'Temporary Delegation'
-              : (resolved.source === 'ASSIGNED_SUPERVISOR' ? 'Assigned Supervisor' : 'Operations Manager Fallback');
+            const srcMap = {
+              DELEGATION: 'Temporary Delegation',
+              ASSIGNED_SUPERVISOR: 'Assigned Supervisor',
+              ASSIGNED_OPERATIONS_MANAGER: 'Assigned Operations Manager',
+              OPS_MANAGER_FALLBACK: 'Operations Manager Fallback'
+            };
+            const srcLabel = srcMap[resolved.source] || resolved.source;
             respBanner = `<div style="margin-bottom:14px; padding:10px 12px; border-radius:10px; background:rgba(0,77,64,0.08); font-size:12.5px;">
-              <strong>Responsible Lead:</strong> ${esc(uName)} <span class="pill-badge pill-neutral" style="margin-left:6px;">${esc(srcLabel)}</span>
+              <strong>Responsible Lead:</strong> <span id="resolvedLeadName">${esc(uName)}</span> <span class="pill-badge pill-neutral" id="resolvedLeadSource" style="margin-left:6px;">${esc(srcLabel)}</span>
+            </div>`;
+          } else if (resolved.reason === 'RESPONSIBILITY_ASSIGNMENT_REQUIRED') {
+            respBanner = `<div style="margin-bottom:14px; padding:10px 12px; border-radius:10px; background:var(--status-attn-bg); color:var(--status-attn-text); font-size:12.5px;" id="resolvedLeadAlert">
+              ⚠️ Multiple Operations Managers exist (${Number(resolved.eligible_ops_manager_count || 0)}). Explicit location assignment is required.
             </div>`;
           } else if (resolved.alertAdmin) {
-            respBanner = `<div style="margin-bottom:14px; padding:10px 12px; border-radius:10px; background:var(--status-alert-bg); color:var(--status-alert-text); font-size:12.5px;">
+            respBanner = `<div style="margin-bottom:14px; padding:10px 12px; border-radius:10px; background:var(--status-alert-bg); color:var(--status-alert-text); font-size:12.5px;" id="resolvedLeadAlert">
               ⚠️ No eligible Supervisor or Operations Manager assigned to this location.
             </div>`;
           }
         }
 
+        let manageLeadHtml = '';
+        if (canManage) {
+          const candidates = (Array.isArray(emps) ? emps : []).filter((e) =>
+            e.user_id && ['SITE / CREW SUPERVISOR', 'OPERATIONS MANAGER'].includes((e.role_name || '').toUpperCase())
+          );
+          const optionsHtml = candidates.map((c) => {
+            const roleTag = (c.role_name || '').toUpperCase() === 'SITE / CREW SUPERVISOR' ? 'SUPERVISOR' : 'OPERATIONS_MANAGER';
+            const label = `${c.first_name || ''} ${c.last_name || ''}`.trim() + ` (${c.role_name})`;
+            return `<option value="${Number(c.user_id)}" data-resp-role="${roleTag}">${esc(label)}</option>`;
+          }).join('');
+
+          manageLeadHtml = `
+            <div style="margin-bottom:16px; padding:12px; border-radius:10px; background:rgba(234,230,220,0.45);">
+              <div style="font-size:12px; font-weight:700; color:var(--text-secondary); margin-bottom:8px;">Manage Location Responsibility</div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                <select id="assignLeadSelect" class="filter-select" style="flex:1; min-width:200px;">
+                  <option value="">Select Supervisor or Operations Manager...</option>
+                  ${optionsHtml}
+                </select>
+                <button type="button" class="pill-btn pill-btn-emerald" id="assignLeadBtn" data-assign-zone="${Number(zoneId)}" style="padding:7px 14px; font-size:12px;">Assign Lead</button>
+                <button type="button" class="pill-btn pill-btn-light" id="removeSupBtn" data-remove-zone="${Number(zoneId)}" style="padding:7px 14px; font-size:12px;">Remove Supervisor</button>
+              </div>
+            </div>
+          `;
+        }
+
         modalContent.innerHTML = `
           ${respBanner}
+          ${manageLeadHtml}
           <div style="margin-bottom: 16px;">
             <h4 style="font-size: 14px; font-weight: 700; margin-bottom: 8px;">Stationed Assets (${assets.length})</h4>
             <div style="max-height: 180px; overflow-y: auto; background: rgba(234,230,220,0.3); border-radius: 8px; padding: 8px;">
@@ -344,6 +387,57 @@
       const btn = e.target.closest('[data-zone-id]');
       if (btn) {
         viewZoneDetails(btn.getAttribute('data-zone-id'), btn.getAttribute('data-zone-name') || 'Site');
+      }
+    });
+
+    document.getElementById('modalSiteContent')?.addEventListener('click', async (e) => {
+      const assignBtn = e.target.closest('#assignLeadBtn');
+      if (assignBtn) {
+        const zoneId = Number(assignBtn.getAttribute('data-assign-zone'));
+        const sel = document.getElementById('assignLeadSelect');
+        const userId = sel ? Number(sel.value) : 0;
+        const opt = sel && sel.selectedOptions ? sel.selectedOptions[0] : null;
+        const respRole = opt ? opt.getAttribute('data-resp-role') : '';
+        if (!userId || !respRole) {
+          window.showToast?.('Please select a Supervisor or Operations Manager', 'error');
+          return;
+        }
+        try {
+          const r = await fetch('/api/v1/responsibilities/assign', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ zone_id: zoneId, user_id: userId, responsibility_role: respRole, reason: 'Assigned via Locations UI' })
+          });
+          const d = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(d.error || 'Failed to assign lead');
+          window.showToast?.('Location responsibility assigned', 'success');
+          const zoneTitle = document.getElementById('modalSiteTitle').textContent.replace(/^Site Inventory:\s*/, '');
+          await viewZoneDetails(zoneId, zoneTitle);
+          await loadZones();
+        } catch (err) {
+          window.showToast?.(err.message, 'error');
+        }
+        return;
+      }
+
+      const removeBtn = e.target.closest('#removeSupBtn');
+      if (removeBtn) {
+        const zoneId = Number(removeBtn.getAttribute('data-remove-zone'));
+        try {
+          const r = await fetch('/api/v1/responsibilities/remove', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ zone_id: zoneId, responsibility_role: 'SUPERVISOR', reason: 'Removed via Locations UI' })
+          });
+          const d = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(d.error || 'Failed to remove supervisor');
+          window.showToast?.('Supervisor removed from location', 'success');
+          const zoneTitle = document.getElementById('modalSiteTitle').textContent.replace(/^Site Inventory:\s*/, '');
+          await viewZoneDetails(zoneId, zoneTitle);
+          await loadZones();
+        } catch (err) {
+          window.showToast?.(err.message, 'error');
+        }
       }
     });
   });

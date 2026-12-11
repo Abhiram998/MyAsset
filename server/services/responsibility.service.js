@@ -94,6 +94,18 @@ class ResponsibilityService {
 
         const tx = db.transaction(async () => {
             await responsibilityRepository.deactivateZoneRole(actor.organization_id, Number(zone_id), responsibility_role);
+            if (responsibility_role === 'SUPERVISOR') {
+                await db.run(
+                    `DELETE FROM employee_zones
+                     WHERE zone_id = ? AND employee_id IN (
+                         SELECT e.id FROM employees e
+                         JOIN users u ON e.user_id = u.id
+                         JOIN roles r ON u.role_id = r.id
+                         WHERE u.organization_id = ? AND UPPER(r.name) = 'SITE / CREW SUPERVISOR'
+                     )`,
+                    [Number(zone_id), actor.organization_id]
+                );
+            }
             await auditService.record({
                 actor,
                 action: 'REMOVED_LOCATION_RESPONSIBILITY',
@@ -161,13 +173,23 @@ class ResponsibilityService {
                 'OPERATIONS MANAGER'
             );
             if (pinnedOps) {
-                return { resolved: true, source: 'OPS_MANAGER_FALLBACK', user: pinnedOps };
+                return { resolved: true, source: 'ASSIGNED_OPERATIONS_MANAGER', user: pinnedOps };
             }
         }
 
-        const fallbackOps = await responsibilityRepository.findFallbackOperationsManager(organizationId);
-        if (fallbackOps) {
-            return { resolved: true, source: 'OPS_MANAGER_FALLBACK', user: fallbackOps };
+        const opsManagers = await responsibilityRepository.listActiveOperationsManagers(organizationId);
+        if (opsManagers.length === 1) {
+            return { resolved: true, source: 'OPS_MANAGER_FALLBACK', user: opsManagers[0] };
+        }
+        if (opsManagers.length > 1) {
+            return {
+                resolved: false,
+                source: 'UNRESOLVED',
+                reason: 'RESPONSIBILITY_ASSIGNMENT_REQUIRED',
+                alertAdmin: true,
+                eligible_ops_manager_count: opsManagers.length,
+                user: null
+            };
         }
 
         return {
@@ -175,6 +197,7 @@ class ResponsibilityService {
             source: 'UNRESOLVED',
             reason: 'NO_ELIGIBLE_OPERATIONS_MANAGER',
             alertAdmin: true,
+            eligible_ops_manager_count: 0,
             user: null
         };
     }

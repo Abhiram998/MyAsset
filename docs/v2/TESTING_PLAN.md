@@ -58,3 +58,13 @@ Every Phase 1 change requires automated positive and negative tests covering:
   - `tests/api.test.js` — Full V1 integration suite (21 sections) passing.
 - **Browser Verification:** 13-step Chromium verification under strict CSP (`script-src 'self'`, `script-src-attr 'none'`) passed with 0 console errors, 0 CSP violations, and 0 failed network requests.
 - **PostgreSQL Suite:** Still **PENDING / NOT EXECUTED** (no isolated PostgreSQL test instance configured).
+
+
+---
+
+## 4. Phase 2 Final Verified Results (SQLite & Browser)
+- **Automated SQLite Regression Suites (All Exit 0):**
+  - `tests/phase1_1_auth.test.js`, `tests/phase1_2_security.test.js`, `tests/phase1_3_4_authz.test.js`, `tests/phase1_6_db.test.js`, `tests/phase1_7_audit.test.js`, `tests/phase1_8_config.test.js`, `tests/phase2_roles_delegation.test.js`, `tests/api.test.js`.
+- **Phase 2 Regression Coverage:** Concurrent last-admin deactivation, all 4 Operations Manager fallback scenarios (`NO_ELIGIBLE_OPERATIONS_MANAGER`, single-manager `OPS_MANAGER_FALLBACK`, multi-manager `RESPONSIBILITY_ASSIGNMENT_REQUIRED`, explicit `ASSIGNED_OPERATIONS_MANAGER`), Supervisor zone-scoped verification vs unassigned exclusion, scoped delegation + expiry + revocation + role-change/deactivation invalidation, Worker self-approval block (`403`), cross-org isolation, and role display names.
+- **Browser Verification:** 5-role end-to-end Chromium verification + focused `locations.html` Supervisor/Manager assignment, removal, multi-manager ambiguity banner, and role label configuration passed with 0 console errors, 0 CSP violations, and 0 unexpected 4xx/5xx responses.
+- **PostgreSQL Suite:** **PENDING / NOT EXECUTED** (no isolated PostgreSQL test instance configured).
