@@ -125,6 +125,14 @@ class AttendanceService {
             geoEval = { outcome: 'PENDING_REVIEW', reason: 'Offline-recorded attendance requires review', distance_m: null };
         }
 
+        if (isOfflineSync && (now.getTime() - eventDate.getTime() > 7 * 24 * 3600 * 1000)) {
+            geoEval = {
+                ...geoEval,
+                outcome: geoEval.outcome === 'REJECTED' ? 'REJECTED' : 'PENDING_REVIEW',
+                reason: `Stale offline observation (>7 days old): ${geoEval.reason}`
+            };
+        }
+
         // If GPS-verified mode is strictly required and live observation is REJECTED (invalid coords or outside geofence), log rejected event and deny
         if (policy.mode === 'gps_verified' && !isOfflineSync && geoEval.outcome === 'REJECTED') {
             await attendanceRepository.createEvent({

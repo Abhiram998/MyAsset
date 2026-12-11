@@ -317,16 +317,41 @@ class ScheduleService {
     async findMatchingScheduleForEmployee(orgId, employeeId, now = new Date()) {
         const schedules = await scheduleRepository.listActiveSchedulesForEmployee(orgId, employeeId);
         for (const s of schedules) {
-            const { workDate, weekday, minutesOfDay } = getZonedParts(now, s.timezone || 'UTC');
+            const tz = s.timezone || 'UTC';
+            const { workDate, weekday, minutesOfDay } = getZonedParts(now, tz);
+            const startMinutes = parseMinutes(s.start_time);
+            const endMinutes = parseMinutes(s.end_time);
+            const isOvernight = endMinutes !== null && startMinutes !== null && endMinutes <= startMinutes;
+
+            let effectiveWorkDate = workDate;
+            let effectiveWeekday = weekday;
+            let effectiveMinutes = minutesOfDay;
+
+            // If overnight shift is in its post-midnight window (00:00 .. end_time), anchor to yesterday's shift start
+            if (isOvernight && minutesOfDay < endMinutes) {
+                const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+                const yParts = getZonedParts(yesterday, tz);
+                effectiveWorkDate = yParts.workDate;
+                effectiveWeekday = yParts.weekday;
+                effectiveMinutes = minutesOfDay + 1440;
+            }
+
             const startD = s.assign_start_date || s.effective_start_date;
             const endD = s.assign_end_date || s.effective_end_date;
-            if (workDate < startD) continue;
-            if (endD && workDate > endD) continue;
+            if (effectiveWorkDate < startD) continue;
+            if (endD && effectiveWorkDate > endD) continue;
             if (s.recurrence_days) {
                 const days = JSON.parse(s.recurrence_days);
-                if (!days.includes(weekday)) continue;
+                if (!days.includes(effectiveWeekday)) continue;
             }
-            return { schedule: s, workDate, minutesOfDay, startMinutes: parseMinutes(s.start_time), endMinutes: parseMinutes(s.end_time) };
+            return {
+                schedule: s,
+                workDate: effectiveWorkDate,
+                minutesOfDay: effectiveMinutes,
+                startMinutes,
+                endMinutes,
+                isOvernight
+            };
         }
         return null;
     }

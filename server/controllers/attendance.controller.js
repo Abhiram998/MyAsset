@@ -42,6 +42,13 @@ class AttendanceController {
             if ((req.user.role_name === 'FIELD WORKER' || req.user.role_name === 'MAINTENANCE STAFF') && Number(session.employee_id) !== Number(req.user.employee_id)) {
                 return res.status(403).json({ error: 'Access denied' });
             }
+            if (req.user.role_name === 'SITE / CREW SUPERVISOR') {
+                const responsibilityService = require('../services/responsibility.service');
+                const zones = await responsibilityService.getEffectiveZonesForUser(req.user);
+                if (Number(session.employee_id) !== Number(req.user.employee_id) && (!session.zone_id || !zones.includes(Number(session.zone_id)))) {
+                    return res.status(403).json({ error: 'Supervisors can only view attendance events within their assigned or delegated zones' });
+                }
+            }
             const events = await attendanceRepository.listEventsForSession(session.id, req.user.organization_id);
             res.json({ session, events });
         } catch (err) {

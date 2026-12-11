@@ -390,6 +390,115 @@ async function run() {
         assert.strictEqual((await (await fetch(`${API}/schedules`, { headers: getHeaders(orgB) })).json()).length, 0);
         assert.strictEqual((await (await fetch(`${API}/attendance/sessions`, { headers: getHeaders(orgB) })).json()).length, 0);
 
+        // =========================================================================
+        // 7. Final Quality Review: Edge Cases (DST, Overnight Post-Midnight, Geofence Margin, Scope, Deactivation)
+        // =========================================================================
+        const { evaluateAttendanceGeofence } = require('../server/policies/geofence.policy');
+        const scheduleService = require('../server/services/schedule.service');
+
+        // Geofence boundary accuracy margin: 165m from 150m radius with 30m accuracy -> PENDING_REVIEW
+        const marginRes = evaluateAttendanceGeofence({
+            zone: { latitude: 28.6139, longitude: 77.2090, geofence_radius_m: 150 },
+            latitude: 28.61538, longitude: 77.2090, accuracy_m: 30
+        });
+        assert.strictEqual(marginRes.outcome, 'PENDING_REVIEW');
+
+        // Very large accuracy radius does NOT auto-verify even if inside
+        const hugeAccRes = evaluateAttendanceGeofence({
+            zone: { latitude: 28.6139, longitude: 77.2090, geofence_radius_m: 150 },
+            latitude: 28.6139, longitude: 77.2090, accuracy_m: 500
+        });
+        assert.strictEqual(hugeAccRes.outcome, 'PENDING_REVIEW');
+
+        // DST transition check in America/New_York (spring forward 2026-03-08 & fall back 2026-11-01)
+        const dstSpring = getZonedParts(new Date('2026-03-08T07:30:00Z'), 'America/New_York');
+        assert.strictEqual(dstSpring.workDate, '2026-03-08');
+        assert.strictEqual(dstSpring.minutesOfDay, 210); // 03:30 EDT (UTC-4)
+        const dstFall = getZonedParts(new Date('2026-11-01T06:30:00Z'), 'America/New_York');
+        assert.strictEqual(dstFall.workDate, '2026-11-01');
+        assert.strictEqual(dstFall.minutesOfDay, 90); // 01:30 EST (UTC-5)
+
+        // Overnight post-midnight matching (22:00-06:00 shift checked at 00:30 next UTC day)
+        const fw1OvernightMatch = await scheduleService.findMatchingScheduleForEmployee(
+            orgA.user.organization_id,
+            fw1.user.employee_id,
+            new Date('2026-12-12T00:30:00Z')
+        );
+        // schedDay is first in list unless we check schedNight specifically, so test with an employee assigned ONLY to schedNight
+        const fwNightOnly = await createUser('fwnight@p4a.invalid', 'FIELD WORKER', 'Nina', 'Night');
+        await fetch(`${API}/schedules/${schedNight.id}/assign`, {
+            method: 'POST', headers: mutHeaders(ops1),
+            body: JSON.stringify({ employee_id: fwNightOnly.user.employee_id, start_date: '2026-01-01' })
+        });
+        const nightPostMidnight = await scheduleService.findMatchingScheduleForEmployee(
+            orgA.user.organization_id,
+            fwNightOnly.user.employee_id,
+            new Date('2026-12-12T00:30:00Z')
+        );
+        assert.ok(nightPostMidnight && nightPostMidnight.isOvernight);
+        assert.strictEqual(nightPostMidnight.workDate, '2026-12-11');
+        assert.strictEqual(nightPostMidnight.minutesOfDay, 1470); // 24*60 + 30 -> 150m after 22:00
+
+        // Supervisor in Zone 1 cannot view session events for fw2 in Zone 2 -> 403
+        const fw2EvRes = await fetch(`${API}/attendance/sessions/${fw2Sessions[0].id}/events`, { headers: getHeaders(sup1) });
+        assert.strictEqual(fw2EvRes.status, 403);
+
+        // Supervisor can confirm maint1's PENDING_REVIEW session in Zone 1 -> SUPERVISOR_CONFIRMED
+        const maintSessions = await (await fetch(`${API}/attendance/sessions`, { headers: getHeaders(maint1) })).json();
+        const confirmRes = await fetch(`${API}/attendance/sessions/${maintSessions[0].id}/confirm`, {
+            method: 'POST', headers: mutHeaders(sup1),
+            body: JSON.stringify({ notes: 'Verified on site' })
+        });
+        assert.strictEqual(confirmRes.status, 200);
+        assert.strictEqual((await confirmRes.json()).verification_status, 'SUPERVISOR_CONFIRMED');
+
+        // Shift-based mode blocks employee without active schedule -> 403
+        await fetch(`${API}/config`, {
+            method: 'PUT', headers: mutHeaders(orgA),
+            body: JSON.stringify({ policies: { attendance: { mode: 'shift_based' } } })
+        });
+        const noShiftCheckIn = await fetch(`${API}/attendance/events`, {
+            method: 'POST', headers: mutHeaders(fw2),
+            body: JSON.stringify({ event_type: 'CHECK_IN' })
+        });
+        assert.strictEqual(noShiftCheckIn.status, 403);
+
+        // Stale offline timestamp (>7 days old) flagged PENDING_REVIEW with stale reason
+        await fetch(`${API}/config`, {
+            method: 'PUT', headers: mutHeaders(orgA),
+            body: JSON.stringify({ policies: { attendance: { mode: 'manual' } } })
+        });
+        const staleTs = new Date(Date.now() - 10 * 24 * 3600 * 1000).toISOString();
+        const staleSync = await (await fetch(`${API}/attendance/sync`, {
+            method: 'POST', headers: mutHeaders(fwNightOnly),
+            body: JSON.stringify({ events: [{ idempotency_key: 'stale-night-1', event_type: 'CHECK_IN', client_timestamp: staleTs }] })
+        })).json();
+        assert.strictEqual(staleSync.results[0].status, 'SYNCED');
+        assert.strictEqual(staleSync.results[0].verification_outcome, 'PENDING_REVIEW');
+
+        // Deactivated user cannot sync offline events -> 401
+        await fetch(`${API}/users/${fwNightOnly.user.id}/status`, {
+            method: 'PATCH', headers: mutHeaders(orgA),
+            body: JSON.stringify({ is_active: false })
+        });
+        const deactSync = await fetch(`${API}/attendance/sync`, {
+            method: 'POST', headers: mutHeaders(fwNightOnly),
+            body: JSON.stringify({ events: [{ idempotency_key: 'deact-1', event_type: 'CHECK_OUT', client_timestamp: new Date().toISOString() }] })
+        });
+        assert.strictEqual(deactSync.status, 401);
+
+        // Admin rejects corr2 with reason -> REJECTED without altering fw2 session
+        await fetch(`${API}/responsibilities/assign`, {
+            method: 'POST', headers: mutHeaders(orgA),
+            body: JSON.stringify({ zone_id: zone2.id, user_id: ops1.user.id, responsibility_role: 'OPERATIONS_MANAGER', reason: 'Resolve Zone 2' })
+        });
+        const rejRes = await fetch(`${API}/attendance/corrections/${corr2.id}/review`, {
+            method: 'PATCH', headers: mutHeaders(ops1),
+            body: JSON.stringify({ decision: 'REJECTED', review_notes: 'Break duration confirmed accurate' })
+        });
+        assert.strictEqual(rejRes.status, 200);
+        assert.strictEqual((await rejRes.json()).status, 'REJECTED');
+
         console.log('ALL PHASE 4 WORKFORCE & ATTENDANCE TESTS PASSED!');
     } finally {
         server.close();
