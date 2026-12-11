@@ -323,15 +323,15 @@
               <div style="display:grid; grid-template-columns:1fr 1fr 1fr auto; gap:8px; align-items:end;">
                 <div>
                   <label style="font-size:11px; color:var(--text-secondary);">Latitude</label>
-                  <input type="number" step="any" id="zoneGeoLat" value="${zone.latitude != null ? Number(zone.latitude) : ''}" placeholder="e.g. 28.6139" style="width:100%; padding:6px; border-radius:6px; border:1px solid #ccc; font-size:12px;">
+                  <input type="number" step="any" id="zoneGeoLat" value="${data.latitude != null ? Number(data.latitude) : ''}" placeholder="e.g. 28.6139" style="width:100%; padding:6px; border-radius:6px; border:1px solid #ccc; font-size:12px;">
                 </div>
                 <div>
                   <label style="font-size:11px; color:var(--text-secondary);">Longitude</label>
-                  <input type="number" step="any" id="zoneGeoLng" value="${zone.longitude != null ? Number(zone.longitude) : ''}" placeholder="e.g. 77.2090" style="width:100%; padding:6px; border-radius:6px; border:1px solid #ccc; font-size:12px;">
+                  <input type="number" step="any" id="zoneGeoLng" value="${data.longitude != null ? Number(data.longitude) : ''}" placeholder="e.g. 77.2090" style="width:100%; padding:6px; border-radius:6px; border:1px solid #ccc; font-size:12px;">
                 </div>
                 <div>
                   <label style="font-size:11px; color:var(--text-secondary);">Radius (m)</label>
-                  <input type="number" min="10" max="50000" id="zoneGeoRadius" value="${zone.geofence_radius_m != null ? Number(zone.geofence_radius_m) : 150}" style="width:100%; padding:6px; border-radius:6px; border:1px solid #ccc; font-size:12px;">
+                  <input type="number" min="10" max="50000" id="zoneGeoRadius" value="${data.geofence_radius_m != null ? Number(data.geofence_radius_m) : 150}" style="width:100%; padding:6px; border-radius:6px; border:1px solid #ccc; font-size:12px;">
                 </div>
                 <button type="submit" class="pill-btn pill-btn-emerald" style="padding:6px 12px; font-size:11.5px;">Save Geo</button>
               </div>

@@ -41,3 +41,8 @@ All permissions are strictly scoped to the caller's `organization_id` (`tenantSc
 | **Asset Condition** (`PATCH /assets/:id/condition`) | Update (org) | Update (org) | Deny (403) | Update (maint-scoped assets) | Deny (403) |
 | **Asset Reservations** (`/reservations/*`) | View, Create, Cancel (org) | View, Create, Cancel (org) | View, Create, Cancel (assigned/delegated zones) | View (403 on write) | View own (403 on write) |
 | **QR Label & Lookup** (`GET /assets/:id/qr`, `GET /assets/qr/:token`) | View (org) | View (org) | View (assigned/delegated zones) | View (maint-scoped assets) | View (assigned assets only; 404 otherwise) |
+| **Teams & Memberships** (`/teams/*`) | Full CRUD (org) | Full CRUD (org) | Add/remove members (assigned/delegated zones) | View own teams | View own teams |
+| **Work Schedules** (`/schedules/*`) | Full CRUD & Assign (org) | Full CRUD & Assign (org) | View (assigned/delegated zones) | View own schedules | View own schedules |
+| **Self Attendance** (`POST /attendance/events`, `/sync`) | Record own (if employee) | Record own (if employee) | Record own (if employee) | Record own | Record own |
+| **Attendance Confirm & Overview** (`/attendance/overview`, `/sessions/:id/confirm`) | View, Confirm (org) | View, Confirm (org) | View, Confirm (assigned/delegated zones) | Deny (403) | Deny (403) |
+| **Attendance Corrections** (`/attendance/corrections/*`) | Request, Review (org, not self) | Request, Review (org/resolved, not self) | Request, Review (assigned/delegated zones, not self) | Request own (403 on review) | Request own (403 on review) |

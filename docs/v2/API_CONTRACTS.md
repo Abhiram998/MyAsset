@@ -63,3 +63,14 @@ All state-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) require CSRF vali
 - `GET /api/v1/assets/:id/qr`, `GET /api/v1/assets/qr/:token` (Authenticated, org/zone/custody scoped) — Generates opaque-token SVG QR labels and performs permission-checked QR lookups.
 - `GET /api/v1/reservations`, `POST /api/v1/reservations`, `PATCH /api/v1/reservations/:id/cancel` (`ADMIN`, `OPERATIONS MANAGER`, `SITE / CREW SUPERVISOR` for create/cancel) — Time-window asset reservations with overlap & assignment conflict prevention.
 - `POST /api/v1/assignments/:id/return` (Updated) — Accepts `{ condition_at_return, return_notes, discrepancy_reported, discrepancy_notes }` and transitions damaged/unsafe returns to `IN_MAINTENANCE`.
+
+---
+
+## Phase 4 Endpoints (Workforce, Scheduling, Attendance & Geofencing)
+- `PATCH /api/v1/zones/:id` (`ADMIN`, `OPERATIONS MANAGER`) — Updates zone name, description, `latitude`, `longitude`, `geofence_radius_m`, and `attendance_policy_override`.
+- `GET /api/v1/teams`, `POST /api/v1/teams`, `PATCH /api/v1/teams/:id`, `POST /api/v1/teams/:id/members`, `DELETE /api/v1/teams/:id/members/:employeeId` — Team & lead membership management (org/zone-scoped).
+- `GET /api/v1/schedules`, `POST /api/v1/schedules`, `PATCH /api/v1/schedules/:id`, `POST /api/v1/schedules/:id/assign`, `DELETE /api/v1/schedules/assignments/:assignmentId` — Shift scheduling (IANA timezone + overnight support + `409` overlap conflict check).
+- `POST /api/v1/attendance/events`, `POST /api/v1/attendance/sync` — Live and offline-queued (`idempotency_key` deduplicated) `CHECK_IN`, `BREAK_START`, `BREAK_END`, `CHECK_OUT` events with geofence/policy verification.
+- `GET /api/v1/attendance/sessions`, `GET /api/v1/attendance/sessions/:id/events`, `POST /api/v1/attendance/sessions/:id/confirm` — Session history & Supervisor/Manager confirmation.
+- `GET /api/v1/attendance/corrections`, `POST /api/v1/attendance/corrections`, `PATCH /api/v1/attendance/corrections/:id/review` — Correction requests & audited approval/rejection (self-approval blocked `403`, routed via `ResponsibilityService`).
+- `GET /api/v1/attendance/overview` (`ADMIN`, `OPERATIONS MANAGER`, `SITE / CREW SUPERVISOR`) — Remote workforce attendance KPIs & per-employee status.
