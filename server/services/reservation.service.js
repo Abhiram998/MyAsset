@@ -76,6 +76,17 @@ class ReservationService {
 
         let reservationId;
         const tx = db.transaction(async () => {
+            const freshSql = db.isPostgres
+                ? 'SELECT * FROM assets WHERE id = ? AND organization_id = ? FOR UPDATE'
+                : 'SELECT * FROM assets WHERE id = ? AND organization_id = ?';
+            const freshAsset = await db.get(freshSql, [asset.id, actor.organization_id]);
+            const freshAlloc = canAllocateAsset(freshAsset);
+            if (!freshAlloc.allowed) {
+                const err = new Error(freshAlloc.reason);
+                err.status = 409;
+                throw err;
+            }
+
             await reservationRepository.expirePast(actor.organization_id, nowIso);
 
             const overlaps = await reservationRepository.findOverlappingActive(actor.organization_id, asset.id, startIso, endIso);

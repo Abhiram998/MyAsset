@@ -411,8 +411,14 @@ class AssetRepository {
     async restore(id, user) {
         const db = connect();
         const result = await db.prepare(`
-            UPDATE assets 
-            SET status = 'AVAILABLE', archived_at = NULL
+            UPDATE assets
+            SET lifecycle_status = 'ACTIVE',
+                status = CASE
+                    WHEN COALESCE(operational_condition, 'SERVICEABLE') != 'SERVICEABLE' THEN 'IN_MAINTENANCE'
+                    ELSE 'AVAILABLE'
+                END,
+                archived_at = NULL,
+                updated_at = CURRENT_TIMESTAMP
             WHERE id = ? AND organization_id = ?
         `).run(id, user.organization_id);
         return result.changes > 0;

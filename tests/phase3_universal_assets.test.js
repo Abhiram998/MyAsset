@@ -514,6 +514,111 @@ async function run() {
         const fw1Assets = await (await fetch(`${API}/assets?include_history=true`, { headers: getHeaders(fw1Sess) })).json();
         assert.ok(fw1Assets.some(a => a.id === createdAsset.id));
 
+        // =========================================================================
+        // 8. Final Quality Review: Safety Clearance Reason, Restore & Concurrency
+        // =========================================================================
+        // Clearing UNSAFE -> SERVICEABLE without reason is rejected (400)
+        const clearNoReason = await fetch(`${API}/assets/${createdAsset.id}/condition`, {
+            method: 'PATCH', headers: mutHeaders(maintSess),
+            body: JSON.stringify({ operational_condition: 'SERVICEABLE' })
+        });
+        assert.strictEqual(clearNoReason.status, 400);
+
+        // Retiring an UNSAFE asset and restoring it must preserve UNSAFE / IN_MAINTENANCE
+        const retireUnsafe = await fetch(`${API}/assets/${createdAsset.id}/lifecycle`, {
+            method: 'PATCH', headers: mutHeaders(orgA),
+            body: JSON.stringify({ lifecycle_status: 'RETIRED', reason: 'Awaiting parts' })
+        });
+        assert.strictEqual(retireUnsafe.status, 200);
+        const restoreUnsafe = await fetch(`${API}/assets/${createdAsset.id}/restore`, {
+            method: 'POST', headers: mutHeaders(orgA)
+        });
+        assert.strictEqual(restoreUnsafe.status, 200);
+        const restoredCheck = await (await fetch(`${API}/assets/${createdAsset.id}`, { headers: getHeaders(orgA) })).json();
+        assert.strictEqual(restoredCheck.lifecycle_status, 'ACTIVE');
+        assert.strictEqual(restoredCheck.operational_condition, 'UNSAFE');
+        assert.strictEqual(restoredCheck.status, 'IN_MAINTENANCE');
+
+        // Clear with documented reason
+        const clearWithReason = await fetch(`${API}/assets/${createdAsset.id}/condition`, {
+            method: 'PATCH', headers: mutHeaders(maintSess),
+            body: JSON.stringify({ operational_condition: 'SERVICEABLE', reason: 'Housing replaced and bench-tested' })
+        });
+        assert.strictEqual(clearWithReason.status, 200);
+
+        // Create a fresh asset3 for simultaneous reservation & checkout/reservation race tests
+        const asset3Res = await fetch(`${API}/assets`, {
+            method: 'POST', headers: mutHeaders(orgA),
+            body: JSON.stringify({
+                name: 'Concurrent Test Unit',
+                asset_type_id: category.id,
+                tag_id: 'CONC-303',
+                zone_id: zone1.id,
+                custom_values: [
+                    { field_id: attrSpec.id, value: 'ISO-17025' },
+                    { field_id: attrClass.id, value: 'Class A' }
+                ]
+            })
+        });
+        assert.strictEqual(asset3Res.status, 201);
+        const asset3 = await asset3Res.json();
+
+        // Simultaneous overlapping reservations: only 1 can succeed (201 vs 409)
+        const winStart = new Date(Date.now() + 3600000).toISOString();
+        const winEnd = new Date(Date.now() + 7200000).toISOString();
+        const [simRes1, simRes2] = await Promise.all([
+            fetch(`${API}/reservations`, {
+                method: 'POST', headers: mutHeaders(opsSess),
+                body: JSON.stringify({ asset_id: asset3.id, starts_at: winStart, ends_at: winEnd, purpose: 'Race A' })
+            }),
+            fetch(`${API}/reservations`, {
+                method: 'POST', headers: mutHeaders(supSess),
+                body: JSON.stringify({ asset_id: asset3.id, starts_at: winStart, ends_at: winEnd, purpose: 'Race B' })
+            })
+        ]);
+        const simResStatuses = [simRes1.status, simRes2.status].sort();
+        assert.deepStrictEqual(simResStatuses, [201, 409]);
+        const winningRes = simRes1.status === 201 ? await simRes1.json() : await simRes2.json();
+
+        // Cancel winning reservation, then repeat cancel -> 200 then 409
+        const cancel1 = await fetch(`${API}/reservations/${winningRes.id}/cancel`, {
+            method: 'PATCH', headers: mutHeaders(opsSess),
+            body: JSON.stringify({ reason: 'Test cancel' })
+        });
+        assert.strictEqual(cancel1.status, 200);
+        const cancel2 = await fetch(`${API}/reservations/${winningRes.id}/cancel`, {
+            method: 'PATCH', headers: mutHeaders(opsSess),
+            body: JSON.stringify({ reason: 'Repeat cancel' })
+        });
+        assert.strictEqual(cancel2.status, 409);
+
+        // Expired past reservation in DB does not block new reservation
+        await db.run(
+            `INSERT INTO asset_reservations (organization_id, asset_id, requested_by_user_id, zone_id, starts_at, ends_at, status)
+             VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE')`,
+            [orgA.user.organization_id, asset3.id, opsSess.user.id, zone1.id, '2020-01-01T00:00:00.000Z', '2020-01-02T00:00:00.000Z']
+        );
+
+        // Simultaneous checkout vs conflicting reservation: at most 1 succeeds (checkout wins & blocks reservation, or reservation wins & blocks checkout)
+        const nowWinStart = new Date(Date.now() - 60000).toISOString();
+        const nowWinEnd = new Date(Date.now() + 3600000).toISOString();
+        const [coRace, resRace] = await Promise.all([
+            fetch(`${API}/assignments/checkout`, {
+                method: 'POST', headers: mutHeaders(opsSess),
+                body: JSON.stringify({ asset_id: asset3.id, employee_id: fw1Sess.user.employee_id })
+            }),
+            fetch(`${API}/reservations`, {
+                method: 'POST', headers: mutHeaders(supSess),
+                body: JSON.stringify({ asset_id: asset3.id, starts_at: nowWinStart, ends_at: nowWinEnd, purpose: 'Conflict with checkout' })
+            })
+        ]);
+        const coResStatuses = [coRace.status, resRace.status].sort();
+        assert.deepStrictEqual(coResStatuses, [201, 409]);
+
+        // Cross-org reservation list & cancel remain denied
+        const orgBList = await (await fetch(`${API}/reservations`, { headers: getHeaders(orgB) })).json();
+        assert.strictEqual(orgBList.some(r => r.asset_id === asset3.id), false);
+
         console.log('ALL PHASE 3 UNIVERSAL ASSET TESTS PASSED!');
     } finally {
         server.close();

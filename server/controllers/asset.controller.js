@@ -328,6 +328,9 @@ class AssetController {
             }
 
             const nextCondition = String(operational_condition).toUpperCase();
+            if (currentCondition === 'UNSAFE' && nextCondition === 'SERVICEABLE' && !String(reason || '').trim()) {
+                return res.status(400).json({ error: 'A documented clearance reason is required to return UNSAFE equipment to SERVICEABLE' });
+            }
             const db = connect();
             const nextStatusClause = nextCondition === 'SERVICEABLE'
                 ? `CASE WHEN status = 'IN_MAINTENANCE' THEN 'AVAILABLE' ELSE status END`
@@ -371,7 +374,7 @@ class AssetController {
                 return res.status(404).json({ error: 'Asset QR token is unavailable' });
             }
             const qrUrl = `/pages/asset-details.html?qr=${asset.qr_token}`;
-            const svg = generateQrSvg(qrUrl, 5, 2);
+            const svg = generateQrSvg(qrUrl, 5, 4);
             res.json({
                 asset_id: asset.id,
                 tag_id: asset.tag_id,
