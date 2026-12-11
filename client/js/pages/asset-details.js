@@ -521,12 +521,17 @@
     }
   }
 
+  function toLocalDatetimeInput(date) {
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  }
+
   function openReserveModal() {
     const now = new Date();
     const in1h = new Date(now.getTime() + 3600000);
     const in4h = new Date(now.getTime() + 4 * 3600000);
-    document.getElementById('reserveStartsAt').value = in1h.toISOString().slice(0, 16);
-    document.getElementById('reserveEndsAt').value = in4h.toISOString().slice(0, 16);
+    document.getElementById('reserveStartsAt').value = toLocalDatetimeInput(in1h);
+    document.getElementById('reserveEndsAt').value = toLocalDatetimeInput(in4h);
     document.getElementById('reserveWorkRef').value = '';
     document.getElementById('reservePurpose').value = '';
     document.getElementById('reserveModal')?.classList.add('open');
@@ -605,6 +610,13 @@
     if (res.ok) {
       window.showToast?.(`Condition updated to ${operational_condition}`, 'success');
       document.getElementById('conditionModal')?.classList.remove('open');
+      if (getRole() === 'MAINTENANCE STAFF' && operational_condition === 'SERVICEABLE') {
+        const probe = await fetch(`/api/v1/assets/${encodeURIComponent(currentAssetId)}/history`);
+        if (probe.status === 404) {
+          window.location.href = 'maintenance.html';
+          return;
+        }
+      }
       await loadAssetDetails();
     } else {
       const d = await res.json().catch(() => ({}));
@@ -640,7 +652,7 @@
       const rid = btn.getAttribute('data-cancel-reservation');
       if (!confirm('Cancel this reservation?')) return;
       const r = await fetch(`/api/v1/reservations/${encodeURIComponent(rid)}/cancel`, {
-        method: 'POST',
+        method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ reason: 'Cancelled from asset details' })
       });

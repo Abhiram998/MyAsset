@@ -36,3 +36,8 @@ All permissions are strictly scoped to the caller's `organization_id` (`tenantSc
 | **Maintenance Requests** (`GET`, `POST`, `PATCH /:id/status`) | View, Create, Approve, Resolve (org) | View, Create, Approve, Resolve (org) | View, Create, Approve/Update (assigned zones + delegated) | View, Update, Resolve (assigned/org) | View (own), Create (issue/fault report); **Deny status update (403)** |
 | **Alerts** (`GET`, `POST`, `PATCH /:id/resolve`) | View, Create, Resolve (org) | View, Create, Resolve (org) | View, Create, Resolve (assigned zones + delegated) | View, Resolve (maint-related) | Create (missing/fault report); Deny View/Resolve (403) |
 | **Reports & CSV Exports** (`GET /reports/*`) | View, Export (org) | View, Export (org) | View, Export (assigned zones) | View (maint stats only) | Deny (403) |
+| **Asset Categories & Attributes** (`/categories/*`) | Create, Update, Delete (org) | Create, Update, Delete (org) | View | View | View (403 on write) |
+| **Asset Lifecycle** (`PATCH /assets/:id/lifecycle`) | Transition w/ reason (org) | Transition w/ reason (org) | Deny (403) | Deny (403) | Deny (403) |
+| **Asset Condition** (`PATCH /assets/:id/condition`) | Update (org) | Update (org) | Deny (403) | Update (maint-scoped assets) | Deny (403) |
+| **Asset Reservations** (`/reservations/*`) | View, Create, Cancel (org) | View, Create, Cancel (org) | View, Create, Cancel (assigned/delegated zones) | View (403 on write) | View own (403 on write) |
+| **QR Label & Lookup** (`GET /assets/:id/qr`, `GET /assets/qr/:token`) | View (org) | View (org) | View (assigned/delegated zones) | View (maint-scoped assets) | View (assigned assets only; 404 otherwise) |

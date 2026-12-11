@@ -81,7 +81,9 @@ class AssetRepository {
             query += ` AND (
                 a.id IN (SELECT asset_id FROM maintenance_schedules)
                 OR a.id IN (SELECT asset_id FROM maintenance_requests)
+                OR a.id IN (SELECT asset_id FROM maintenance_records)
                 OR a.status = 'IN_MAINTENANCE'
+                OR COALESCE(a.operational_condition, 'SERVICEABLE') != 'SERVICEABLE'
             )`;
         } else if (user.role_name === 'FIELD WORKER') {
             // Field Worker sees strictly their own currently or previously assigned assets
@@ -218,7 +220,9 @@ class AssetRepository {
             query += ` AND (
                 a.id IN (SELECT asset_id FROM maintenance_schedules)
                 OR a.id IN (SELECT asset_id FROM maintenance_requests)
+                OR a.id IN (SELECT asset_id FROM maintenance_records)
                 OR a.status = 'IN_MAINTENANCE'
+                OR COALESCE(a.operational_condition, 'SERVICEABLE') != 'SERVICEABLE'
             )`;
         } else if (user.role_name === 'FIELD WORKER') {
             // Field worker can only view asset details if it is currently or previously assigned to them

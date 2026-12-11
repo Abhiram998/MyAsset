@@ -32,3 +32,4 @@
 - `location_types` & `work_types`: Per-organization configurable types with `UNIQUE(organization_id, name)` and `is_active`.
 
 | `005_phase2_roles_and_delegation.sql` | `004_phase2_roles_and_delegation.sql` | `location_responsibilities` (with partial unique active primary index), `responsibility_delegations`, and `organization_configs.role_labels_json`. |
+| `006_phase3_universal_assets.sql` | `005_phase3_universal_assets.sql` | Extends `asset_types`, `asset_custom_fields`, `asset_custom_values` (historical snapshots), `assets` (`description`, `manufacturer`, `model`, `purchase_date`, `purchase_value`, `lifecycle_status`, `operational_condition`, `monitoring_status`, `qr_token`), `assignments` (custody/condition/discrepancy), and creates `asset_reservations`. |

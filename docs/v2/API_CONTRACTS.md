@@ -51,3 +51,15 @@ All state-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) require CSRF vali
 - `POST /api/v1/responsibilities/remove` (`ADMIN`, `OPERATIONS MANAGER`) — Ends active responsibility assignment, reverting location to Operations Manager fallback.
 - `GET /api/v1/delegations`, `POST /api/v1/delegations`, `PATCH /api/v1/delegations/:id/revoke` (`ADMIN`, `OPERATIONS MANAGER`, `SITE / CREW SUPERVISOR`) — Scoped, time-limited, conflict-checked, audited temporary delegations.
 - `PUT /api/v1/config/role-labels`, `POST /api/v1/config/role-labels/reset` (`ADMIN`) — Configures organization-specific display names for the 5 fixed system roles.
+
+---
+
+## Phase 3 Endpoints (Universal Asset Management)
+- `GET /api/v1/categories`, `GET /api/v1/categories/:id` (All authenticated) — Organization-scoped asset categories with custom attribute schemas.
+- `POST /api/v1/categories`, `PATCH /api/v1/categories/:id`, `DELETE /api/v1/categories/:id` (`ADMIN`, `OPERATIONS MANAGER`) — Category CRUD; duplicate names & deleting non-empty categories blocked (`409`).
+- `POST /api/v1/categories/:id/attributes`, `PATCH /api/v1/categories/:id/attributes/:attrId`, `DELETE /api/v1/categories/:id/attributes/:attrId` (`ADMIN`, `OPERATIONS MANAGER`) — Custom attribute schema CRUD (`TEXT`, `NUMBER`, `DATE`, `BOOLEAN`, `SELECT`).
+- `PATCH /api/v1/assets/:id/lifecycle` (`ADMIN`, `OPERATIONS MANAGER`) — Validated lifecycle transitions (`ACTIVE`, `RETIRED`, `DISPOSED`) requiring documented `reason`; blocks retirement with active assignments/reservations (`409`).
+- `PATCH /api/v1/assets/:id/condition` (`ADMIN`, `OPERATIONS MANAGER`, `MAINTENANCE STAFF`) — Validated operational condition transitions (`SERVICEABLE`, `FAULTY`, `UNDER_MAINTENANCE`, `UNSAFE`).
+- `GET /api/v1/assets/:id/qr`, `GET /api/v1/assets/qr/:token` (Authenticated, org/zone/custody scoped) — Generates opaque-token SVG QR labels and performs permission-checked QR lookups.
+- `GET /api/v1/reservations`, `POST /api/v1/reservations`, `PATCH /api/v1/reservations/:id/cancel` (`ADMIN`, `OPERATIONS MANAGER`, `SITE / CREW SUPERVISOR` for create/cancel) — Time-window asset reservations with overlap & assignment conflict prevention.
+- `POST /api/v1/assignments/:id/return` (Updated) — Accepts `{ condition_at_return, return_notes, discrepancy_reported, discrepancy_notes }` and transitions damaged/unsafe returns to `IN_MAINTENANCE`.

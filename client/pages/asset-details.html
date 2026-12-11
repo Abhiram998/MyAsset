@@ -55,9 +55,13 @@
     box-shadow: inset 2px 3px 6px var(--inset-dark);
     margin-bottom: 20px;
     width: fit-content;
+    max-width: 100%;
+    overflow-x: auto;
   }
 
   .tab-btn {
+    white-space: nowrap;
+    flex-shrink: 0;
     padding: 8px 20px;
     border-radius: var(--radius-pill);
     font-family: 'Outfit', sans-serif;
@@ -115,6 +119,14 @@
     font-weight: 600;
     color: var(--text-secondary);
     margin-bottom: 4px;
+  }
+  @media (max-width: 768px) {
+    .two-column-overview {
+      grid-template-columns: 1fr;
+    }
+    .meta-grid {
+      grid-template-columns: 1fr;
+    }
   }
 </style>
 </head>
@@ -276,7 +288,7 @@
 
       <!-- TAB 2: ASSIGNMENTS -->
       <div class="tab-panel" id="tab-assignments">
-        <div class="neu-panel" style="padding: 0; overflow: hidden;">
+        <div class="neu-panel" style="padding: 0; overflow-x: auto;">
           <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
             <thead>
               <tr style="background: rgba(234, 230, 220, 0.4); text-align: left; font-size: 11.5px; color: var(--text-secondary); text-transform: uppercase;">
@@ -360,7 +372,7 @@
 
       <!-- TAB 6: RESERVATIONS -->
       <div class="tab-panel" id="tab-reservations">
-        <div class="neu-panel" style="padding: 0; overflow: hidden;">
+        <div class="neu-panel" style="padding: 0; overflow-x: auto;">
           <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
             <thead>
               <tr style="background: rgba(234, 230, 220, 0.4); text-align: left; font-size: 11.5px; color: var(--text-secondary); text-transform: uppercase;">

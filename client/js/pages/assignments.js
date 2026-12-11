@@ -328,7 +328,7 @@
       const rid = btn.getAttribute('data-cancel-res-id');
       if (!confirm('Cancel this reservation?')) return;
       const r = await fetch(`/api/v1/reservations/${encodeURIComponent(rid)}/cancel`, {
-        method: 'POST',
+        method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ reason: 'Cancelled from assignments page' })
       });
