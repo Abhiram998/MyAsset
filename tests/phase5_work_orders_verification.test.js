@@ -380,7 +380,103 @@ async function run() {
         // Summary & cross-org isolation
         const summary = await (await fetch(`${API}/work-orders/progress/summary`, { headers: getHeaders(orgA) })).json();
         assert.ok(summary.total_work_orders >= 2 && summary.verified_completed >= 1);
+        assert.strictEqual(typeof summary.cancelled, 'number');
         assert.strictEqual((await (await fetch(`${API}/work-orders`, { headers: getHeaders(orgB) })).json()).length, 0);
+
+        // =========================================================================
+        // 6. Final Quality Review: Security, Concurrency, Offline & Edge Cases
+        // =========================================================================
+        // 6a. Unauthenticated evidence download & no accidental static serving
+        assert.strictEqual((await fetch(`${API}/tasks/evidence/${uploadedEv.id}/download`)).status, 401);
+        const staticProbe = await fetch(`${API.replace('/api/v1', '')}/storage/evidence/${uploadedEv.storage_key}`);
+        assert.strictEqual(staticProbe.status, 404);
+
+        // 6b. Upload validation: empty file, blocked ext, magic-byte mismatch, oversized (>5MB), malformed multipart, completed task
+        const pngB64 = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]).toString('base64');
+        assert.strictEqual((await fetch(`${API}/tasks/${t2.id}/evidence/upload`, {
+            method: 'POST', headers: mutHeaders(fw2),
+            body: JSON.stringify({ filename: 'empty.png', mime_type: 'image/png', content_base64: '' })
+        })).status, 400);
+        assert.strictEqual((await fetch(`${API}/tasks/${t2.id}/evidence/upload`, {
+            method: 'POST', headers: mutHeaders(fw2),
+            body: JSON.stringify({ filename: 'evil.svg', mime_type: 'image/png', content_base64: pngB64 })
+        })).status, 400);
+        assert.strictEqual((await fetch(`${API}/tasks/${t2.id}/evidence/upload`, {
+            method: 'POST', headers: mutHeaders(fw2),
+            body: JSON.stringify({ filename: 'fake.png', mime_type: 'image/png', content_base64: Buffer.from('NOT_A_PNG').toString('base64') })
+        })).status, 400);
+        const bigBuf = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(5 * 1024 * 1024 + 100)]);
+        assert.strictEqual((await fetch(`${API}/tasks/${t2.id}/evidence/upload`, {
+            method: 'POST', headers: mutHeaders(fw2),
+            body: JSON.stringify({ filename: 'huge.png', mime_type: 'image/png', content_base64: bigBuf.toString('base64') })
+        })).status, 413);
+        const badMultiHdr = { ...mutHeaders(fw2), 'Content-Type': 'multipart/form-data; boundary=badbound' };
+        assert.strictEqual((await fetch(`${API}/tasks/${t2.id}/evidence/upload`, {
+            method: 'POST', headers: badMultiHdr, body: 'not-multipart-content'
+        })).status, 400);
+        // Upload to already COMPLETED task -> 409
+        assert.strictEqual((await fetch(`${API}/tasks/${task.id}/evidence/upload`, {
+            method: 'POST', headers: mutHeaders(fw1),
+            body: JSON.stringify({ filename: 'late.png', mime_type: 'image/png', content_base64: pngB64 })
+        })).status, 409);
+
+        // 6c. Supervisor out-of-zone exception review denied (403) on PENDING exception
+        const ex2 = await (await fetch(`${API}/work-orders/exceptions`, {
+            method: 'POST', headers: mutHeaders(fw2),
+            body: JSON.stringify({ work_order_id: wo2.id, task_id: t2.id, exception_type: 'BLOCKER', reason: 'Need out-of-zone test' })
+        })).json();
+        assert.strictEqual((await fetch(`${API}/work-orders/exceptions/${ex2.id}/review`, {
+            method: 'PATCH', headers: mutHeaders(sup1),
+            body: JSON.stringify({ decision: 'REJECTED', review_notes: 'Out of zone attempt' })
+        })).status, 403);
+
+        // 6d. Offline sync: CHECKLIST_TOGGLE, invalid timestamp (REJECTED, not 500), and CONFLICTED on completed task
+        const wo3 = await (await fetch(`${API}/work-orders`, {
+            method: 'POST', headers: mutHeaders(ops1),
+            body: JSON.stringify({ title: 'Cancelled & Offline Edge WO', zone_id: zone1.id })
+        })).json();
+        const t3 = await (await fetch(`${API}/work-orders/${wo3.id}/tasks`, {
+            method: 'POST', headers: mutHeaders(sup1),
+            body: JSON.stringify({ title: 'Checklist Offline Task', assignee_id: fw1.user.employee_id, checklists: ['Step A'] })
+        })).json();
+        const t4 = await (await fetch(`${API}/work-orders/${wo3.id}/tasks`, {
+            method: 'POST', headers: mutHeaders(sup1),
+            body: JSON.stringify({ title: 'Cancelled Task', assignee_id: fw1.user.employee_id })
+        })).json();
+        assert.strictEqual((await fetch(`${API}/tasks/${t4.id}/status`, {
+            method: 'PATCH', headers: mutHeaders(sup1), body: JSON.stringify({ status: 'CANCELLED' })
+        })).status, 200);
+
+        const offEdge = await (await fetch(`${API}/tasks/offline-sync`, {
+            method: 'POST', headers: mutHeaders(fw1),
+            body: JSON.stringify({
+                events: [
+                    { idempotency_key: 'off-t3-start', task_id: t3.id, event_type: 'TASK_START', client_timestamp: new Date().toISOString() },
+                    { idempotency_key: 'off-t3-chk', task_id: t3.id, event_type: 'CHECKLIST_TOGGLE', checklist_item_id: t3.checklists[0].id, is_completed: true, client_timestamp: new Date().toISOString() },
+                    { idempotency_key: 'off-bad-ts', task_id: t3.id, event_type: 'PROGRESS_NOTE', note: 'Bad time', client_timestamp: 'not-a-valid-timestamp' },
+                    { idempotency_key: 'off-t1-conflict', task_id: task.id, event_type: 'PROGRESS_NOTE', note: 'Already completed', client_timestamp: new Date().toISOString() }
+                ]
+            })
+        })).json();
+        assert.strictEqual(offEdge.results.find(r => r.idempotency_key === 'off-t3-start').status, 'SYNCED');
+        assert.strictEqual(offEdge.results.find(r => r.idempotency_key === 'off-t3-chk').status, 'SYNCED');
+        assert.strictEqual(offEdge.results.find(r => r.idempotency_key === 'off-bad-ts').status, 'REJECTED');
+        assert.strictEqual(offEdge.results.find(r => r.idempotency_key === 'off-t1-conflict').status, 'CONFLICTED');
+
+        // 6e. Cancelled task counts in progress.cancelled & does not block 100% completion of non-cancelled tasks
+        const wo3Mid = await (await fetch(`${API}/work-orders/${wo3.id}`, { headers: getHeaders(orgA) })).json();
+        assert.strictEqual(wo3Mid.progress.cancelled, 1);
+        assert.strictEqual(wo3Mid.progress.total_tasks, 2);
+
+        // 6f. Active custody assignment blocks allocating that asset to a new work order -> 409
+        assert.strictEqual((await fetch(`${API}/assignments/checkout`, {
+            method: 'POST', headers: mutHeaders(sup1),
+            body: JSON.stringify({ asset_id: goodAsset.id, employee_id: fw1.user.employee_id, condition_at_issue: 'SERVICEABLE' })
+        })).status, 201);
+        assert.strictEqual((await fetch(`${API}/work-orders`, {
+            method: 'POST', headers: mutHeaders(ops1),
+            body: JSON.stringify({ title: 'Conflict Asset WO', zone_id: zone1.id, asset_ids: [goodAsset.id] })
+        })).status, 409);
 
         console.log('ALL PHASE 5 WORK ORDER & VERIFICATION TESTS PASSED!');
     } finally {

@@ -22,3 +22,9 @@ Given `(organizationId, zoneId, operationType)`:
 - Stored in `organization_configs.role_labels_json` keyed by fixed internal role IDs (`ADMIN`, `OPERATIONS MANAGER`, `SITE / CREW SUPERVISOR`, `MAINTENANCE STAFF`, `FIELD WORKER`).
 - Validated for length (2–40 chars), safe text (no HTML tags), and uniqueness within the organization.
 - Backend authorization always checks `user.role_name` (the fixed internal identifier), never the display label.
+
+## Phase 5 Work Order & Task Verification Lifecycle (Implemented)
+- **Work Order States:** `DRAFT` → `PLANNED` → `ACTIVE` → `PENDING_VERIFICATION` → `COMPLETED`, plus `ON_HOLD` and `CANCELLED` (requiring documented reasons).
+- **Canonical Task States:** `CREATED`, `ASSIGNED`, `IN_PROGRESS`, `SUBMITTED`, `CORRECTION_REQUESTED`, `VERIFIED`/`COMPLETED`, `ON_HOLD`, `CANCELLED` (legacy `'IN PROGRESS'` and `'VERIFICATION'` normalized on migration).
+- **Progress Calculation Formula:** `active_total = total_tasks - cancelled`; `percent_verified = active_total > 0 ? Math.round((verified_completed / active_total) * 100) : 0`. Overdue is computed independently (`due_date < now` and status not in `VERIFIED`, `COMPLETED`, `CANCELLED`).
+- **Verification & Responsibility Routing:** Worker self-verification is blocked (`403`). Verification routes via `ResponsibilityService` (assigned Supervisor → delegation → single Ops Manager fallback → `RESPONSIBILITY_ASSIGNMENT_REQUIRED` / `NO_ELIGIBLE_OPERATIONS_MANAGER`).

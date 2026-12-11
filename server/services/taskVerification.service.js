@@ -26,6 +26,12 @@ class TaskVerificationService {
             err.status = 403;
             throw err;
         }
+        const st = normalizeTaskStatus(task.status);
+        if (st === 'COMPLETED' || st === 'VERIFIED' || st === 'CANCELLED') {
+            const err = new Error(`Cannot upload evidence to a ${st} task`);
+            err.status = 409;
+            throw err;
+        }
         const allowedTypes = new Set(['BEFORE_PHOTO', 'AFTER_PHOTO', 'PHOTO', 'DOCUMENT', 'NOTE']);
         const cleanType = allowedTypes.has(String(evidence_type).toUpperCase()) ? String(evidence_type).toUpperCase() : 'PHOTO';
 
@@ -383,21 +389,66 @@ class TaskVerificationService {
 
             const taskId = Number(ev.task_id);
             const evType = String(ev.event_type).toUpperCase();
-            const ts = ev.client_timestamp ? new Date(ev.client_timestamp).toISOString() : new Date().toISOString();
+            let ts;
 
             try {
+                if (!Number.isInteger(taskId) || taskId <= 0) {
+                    const badTaskErr = new Error('Valid numeric task_id is required');
+                    badTaskErr.status = 400;
+                    throw badTaskErr;
+                }
+                if (ev.client_timestamp) {
+                    const parsedDate = new Date(ev.client_timestamp);
+                    if (Number.isNaN(parsedDate.getTime())) {
+                        const badDateErr = new Error('Invalid client_timestamp');
+                        badDateErr.status = 400;
+                        throw badDateErr;
+                    }
+                    ts = parsedDate.toISOString();
+                } else {
+                    ts = new Date().toISOString();
+                }
+
                 const task = await taskRepository.findById(taskId, actor);
-                if (!task) throw new Error('Task not found or access denied');
+                if (!task) {
+                    const notFoundErr = new Error('Task not found or access denied');
+                    notFoundErr.status = 404;
+                    throw notFoundErr;
+                }
+                const currentTaskStatus = normalizeTaskStatus(task.status);
+                if (['COMPLETED', 'VERIFIED', 'CANCELLED'].includes(currentTaskStatus)) {
+                    const closedErr = new Error(`Task is already ${currentTaskStatus} and cannot accept offline updates`);
+                    closedErr.status = 409;
+                    throw closedErr;
+                }
 
                 if (evType === 'TASK_START') {
                     const dec = canTransitionTaskStatus(actor, task, 'IN_PROGRESS');
-                    if (!dec.allowed) throw new Error(dec.reason);
+                    if (!dec.allowed) {
+                        const decErr = new Error(dec.reason);
+                        decErr.status = dec.code || 409;
+                        throw decErr;
+                    }
                     await taskRepository.updateStatus(task.id, actor.organization_id, 'IN_PROGRESS', 'started_at');
                 } else if (evType === 'CHECKLIST_TOGGLE') {
-                    if (!canToggleTaskChecklist(actor, task)) throw new Error('Forbidden');
-                    await taskRepository.toggleChecklistItem(Number(ev.checklist_item_id), Boolean(ev.is_completed), actor);
+                    if (!canToggleTaskChecklist(actor, task)) {
+                        const forbErr = new Error('Forbidden');
+                        forbErr.status = 403;
+                        throw forbErr;
+                    }
+                    const item = await taskRepository.findChecklistById(Number(ev.checklist_item_id));
+                    if (!item || Number(item.organization_id) !== Number(actor.organization_id) || Number(item.task_id) !== Number(task.id)) {
+                        const itemErr = new Error('Checklist item does not belong to this task');
+                        itemErr.status = 404;
+                        throw itemErr;
+                    }
+                    await taskRepository.toggleChecklist(item.id, Boolean(ev.is_completed));
                 } else if (evType === 'PROGRESS_NOTE') {
-                    if (!canAddTaskEvidence(actor, task)) throw new Error('Forbidden');
+                    if (!canAddTaskEvidence(actor, task)) {
+                        const forbErr = new Error('Forbidden');
+                        forbErr.status = 403;
+                        throw forbErr;
+                    }
                     await db.run(
                         `INSERT INTO activity (organization_id, employee_id, action, task_id, zone_id, details)
                          VALUES (?, ?, 'OFFLINE_PROGRESS_NOTE', ?, ?, ?)`,
@@ -406,7 +457,9 @@ class TaskVerificationService {
                 } else if (evType === 'TASK_SUBMIT') {
                     await this.submitTask(actor, task.id, ev.payload || {});
                 } else {
-                    throw new Error(`Unsupported offline work event_type: ${evType}`);
+                    const unsupErr = new Error(`Unsupported offline work event_type: ${evType}`);
+                    unsupErr.status = 400;
+                    throw unsupErr;
                 }
 
                 await db.run(
@@ -416,12 +469,14 @@ class TaskVerificationService {
                 );
                 results.push({ idempotency_key: key, status: 'SYNCED' });
             } catch (err) {
+                const outcome = err.status === 409 ? 'CONFLICTED' : 'REJECTED';
+                const safeTs = ts || new Date().toISOString();
                 await db.run(
                     `INSERT INTO work_offline_events (organization_id, user_id, employee_id, task_id, event_type, idempotency_key, client_timestamp, payload_json, sync_status, sync_reason)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'REJECTED', ?)`,
-                    [actor.organization_id, actor.id, actor.employee_id || null, taskId, evType, key, ts, JSON.stringify(ev.payload || {}), err.message]
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                    [actor.organization_id, actor.id, actor.employee_id || null, Number.isInteger(taskId) && taskId > 0 ? taskId : null, evType, key, safeTs, JSON.stringify(ev.payload || {}), outcome, err.message]
                 );
-                results.push({ idempotency_key: key, status: 'REJECTED', error: err.message });
+                results.push({ idempotency_key: key, status: outcome, error: err.message });
             }
         }
         return results;

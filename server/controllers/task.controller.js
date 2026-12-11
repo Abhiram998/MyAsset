@@ -247,7 +247,8 @@ class TaskController {
             const { evidence, buffer } = await taskVerificationService.downloadEvidenceFile(req.user, req.params.evidenceId);
             res.setHeader('Content-Type', evidence.mime_type || 'application/octet-stream');
             res.setHeader('X-Content-Type-Options', 'nosniff');
-            res.setHeader('Content-Disposition', `attachment; filename="${evidence.original_filename || 'evidence'}"`);
+            const safeFilename = String(evidence.original_filename || 'evidence').replace(/["\r\n]/g, '_');
+            res.setHeader('Content-Disposition', `attachment; filename="${safeFilename}"`);
             res.send(buffer);
         } catch (error) {
             res.status(error.status || 500).json({ error: error.status ? error.message : 'Failed to retrieve evidence' });

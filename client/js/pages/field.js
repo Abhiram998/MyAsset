@@ -205,7 +205,11 @@
 
     const evBox = document.getElementById('fieldTaskEvidenceList');
     evBox.innerHTML = (t.evidence || []).map(function (ev) {
-      return '<div>📎 ' + esc(ev.original_filename || ev.file_path) + ' (' + esc(ev.evidence_type || 'PHOTO') + ')</div>';
+      const label = esc(ev.original_filename || ev.file_path) + ' (' + esc(ev.evidence_type || 'PHOTO') + ')';
+      if (ev.storage_key) {
+        return '<div>📎 <a href="/api/v1/tasks/evidence/' + encodeURIComponent(ev.id) + '/download" target="_blank" rel="noopener">' + label + '</a></div>';
+      }
+      return '<div>📎 ' + label + '</div>';
     }).join('') || '<span style="color:var(--text-secondary);">No files uploaded yet.</span>';
 
     document.getElementById('fieldTaskModal').style.display = 'flex';

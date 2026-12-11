@@ -95,6 +95,7 @@
 
     let synced = 0;
     let rejected = 0;
+    let conflicted = 0;
     for (const item of pending) {
       const r = byKey.get(item.idempotency_key);
       if (!r) continue;
@@ -102,6 +103,10 @@
         item.sync_status = 'SYNCED';
         item.error = null;
         synced++;
+      } else if (r.status === 'CONFLICTED') {
+        item.sync_status = 'CONFLICTED';
+        item.error = r.error || 'Conflict with current server task state';
+        conflicted++;
       } else {
         item.sync_status = 'REJECTED';
         item.error = r.error || 'Rejected by server validation';
@@ -109,7 +114,7 @@
       }
       await updateRecord(item);
     }
-    return { synced, rejected };
+    return { synced, rejected, conflicted };
   }
 
   window.MyAssetOfflineWork = {

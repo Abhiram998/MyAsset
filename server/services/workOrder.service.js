@@ -16,6 +16,7 @@ function computeTaskMetrics(tasks = []) {
     let correctionRequested = 0;
     let completed = 0;
     let blocked = 0;
+    let cancelled = 0;
     let overdue = 0;
 
     for (const t of tasks) {
@@ -26,12 +27,14 @@ function computeTaskMetrics(tasks = []) {
         else if (st === 'CORRECTION_REQUESTED') correctionRequested++;
         else if (st === 'VERIFIED' || st === 'COMPLETED') completed++;
         else if (st === 'ON_HOLD') blocked++;
+        else if (st === 'CANCELLED') cancelled++;
 
         if (t.due_date && !['VERIFIED', 'COMPLETED', 'CANCELLED'].includes(st) && new Date(t.due_date) < now) {
             overdue++;
         }
     }
 
+    const activeTotal = total - cancelled;
     return {
         total_tasks: total,
         not_started: notStarted,
@@ -40,8 +43,9 @@ function computeTaskMetrics(tasks = []) {
         correction_requested: correctionRequested,
         verified_completed: completed,
         blocked,
+        cancelled,
         overdue,
-        percent_verified: total > 0 ? Math.round((completed / total) * 100) : 0
+        percent_verified: activeTotal > 0 ? Math.round((completed / activeTotal) * 100) : 0
     };
 }
 
@@ -144,12 +148,34 @@ class WorkOrderService {
             }
         }
 
-        // Validate allocated assets (must be in org and allocatable — never UNSAFE/RETIRED/MAINTENANCE)
+        // Validate allocated assets (must be in org, allocatable, and free of conflicting active assignments/reservations)
+        const winStart = scheduled_start ? new Date(scheduled_start).toISOString() : new Date().toISOString();
+        const winEnd = due_date ? new Date(due_date).toISOString() : winStart;
         for (const aid of (Array.isArray(asset_ids) ? asset_ids : [])) {
             const asset = await assertAssetInOrg(db, aid, actor.organization_id);
             const alloc = canAllocateAsset(asset);
             if (!alloc.allowed) {
                 const err = new Error(`Asset "${asset.name}" unavailable for work order: ${alloc.reason}`);
+                err.status = 409;
+                throw err;
+            }
+            const activeAssign = await db.get(
+                `SELECT id FROM assignments WHERE asset_id = ? AND returned_at IS NULL`,
+                [asset.id]
+            );
+            if (activeAssign) {
+                const err = new Error(`Asset "${asset.name}" has an active custody assignment and cannot be allocated`);
+                err.status = 409;
+                throw err;
+            }
+            const overlappingResv = await db.get(
+                `SELECT id FROM asset_reservations
+                 WHERE asset_id = ? AND organization_id = ? AND status = 'ACTIVE'
+                   AND starts_at <= ? AND ends_at >= ?`,
+                [asset.id, actor.organization_id, winEnd, winStart]
+            );
+            if (overlappingResv) {
+                const err = new Error(`Asset "${asset.name}" has a conflicting active reservation`);
                 err.status = 409;
                 throw err;
             }
@@ -167,6 +193,18 @@ class WorkOrderService {
             if (!resv) {
                 const err = new Error('Referenced asset reservation not found in organization');
                 err.status = 404;
+                throw err;
+            }
+            if (resv.status !== 'ACTIVE') {
+                const err = new Error(`Referenced reservation is ${resv.status} and cannot be attached`);
+                err.status = 409;
+                throw err;
+            }
+            const resvAsset = await assertAssetInOrg(db, resv.asset_id, actor.organization_id);
+            const alloc = canAllocateAsset(resvAsset);
+            if (!alloc.allowed) {
+                const err = new Error(`Reserved asset "${resvAsset.name}" is unavailable: ${alloc.reason}`);
+                err.status = 409;
                 throw err;
             }
         }
@@ -425,6 +463,7 @@ class WorkOrderService {
             verified_completed: 0,
             overdue: 0,
             blocked: 0,
+            cancelled: 0,
             last_updated_at: orders.length > 0 ? orders[0].updated_at || orders[0].created_at : null
         };
         for (const o of orders) {
@@ -437,6 +476,7 @@ class WorkOrderService {
             agg.verified_completed += p.verified_completed || 0;
             agg.overdue += p.overdue || 0;
             agg.blocked += p.blocked || 0;
+            agg.cancelled += p.cancelled || 0;
         }
         return agg;
     }
@@ -529,6 +569,23 @@ class WorkOrderService {
             const err = new Error('Requesters cannot approve their own work exception');
             err.status = 403;
             throw err;
+        }
+        if (actor.role_name === 'SITE / CREW SUPERVISOR') {
+            let exZoneId = null;
+            if (ex.task_id) {
+                const t = await db.get('SELECT zone_id FROM tasks WHERE id = ?', [ex.task_id]);
+                exZoneId = t?.zone_id || null;
+            }
+            if (!exZoneId && ex.work_order_id) {
+                const w = await db.get('SELECT zone_id FROM work_orders WHERE id = ?', [ex.work_order_id]);
+                exZoneId = w?.zone_id || null;
+            }
+            const zones = await responsibilityService.getEffectiveZonesForUser(actor);
+            if (!exZoneId || !zones.includes(Number(exZoneId))) {
+                const err = new Error('Supervisors can only review exceptions within their assigned or delegated zones');
+                err.status = 403;
+                throw err;
+            }
         }
         await db.run(
             `UPDATE work_exception_requests SET status = ?, reviewed_by_user_id = ?, review_notes = ?, reviewed_at = CURRENT_TIMESTAMP WHERE id = ?`,
