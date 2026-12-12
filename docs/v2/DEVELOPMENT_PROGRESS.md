@@ -94,3 +94,9 @@
 - **UI:** CSP-strict `client/pages/notifications.html`, `client/js/pages/notifications.js`, and `"Notifications"` nav entry in `client/js/shell.js` (inbox, read/ack, personal preferences, worker run history + manual run button, scheduled report definitions truthfully displaying `NOT_CONFIGURED` for `EMAIL` and `NOT_SCHEDULED` for `IN_APP`).
 - **Testing:** Python gateway tests (`4/4 OK`), SQLite suites (**15/15 passed**), `npm audit --omit=dev` (**0 vulnerabilities**).
 - **Remaining Production Blockers:** Live PostgreSQL runtime validation (`PENDING / BLOCKED`), production private cloud object storage (`NOT CONFIGURED`), background worker production deployment (`NOT DEPLOYED`), physical BLE tag testing (`NOT VERIFIED`), external email/SMS/push delivery (`NOT_CONFIGURED`).
+
+### Phase 9 Final Quality Review
+- Added real CSV formula-injection neutralization test (`GET /api/v1/reports/asset-register?format=csv` neutralizing `=CMD|' /C calc'!A0` to `'=CMD...`), notification preference mandatory-safety bypass test, and Field Worker `403` export test.
+- Added `'notifications.html'` to `fwAllowedPages` in `client/js/shell.js` after Chromium verification caught Field Workers being redirected back to `field.html`.
+- Verified **15/15 SQLite suites**, Python gateway tests (**4/4 OK**), `npm audit --omit=dev` (**0 vulnerabilities**), and Chromium `/pages/notifications.html` workflow (**0 console/CSP/HTTP errors**).
+- PostgreSQL runtime validation, cloud object storage, background worker production scheduling, external email/SMS/push delivery, and physical BLE tag validation remain pending/unconfigured.

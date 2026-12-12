@@ -326,7 +326,7 @@
         const pageName = window.location.pathname.split('/').pop() || 'overview.html';
         const roleUpper = String(data.user.role_name || data.user.role || '').toUpperCase();
         const adminOnlyPages = ['admin.html', 'settings.html'];
-        const fwAllowedPages = ['field.html', 'assets.html', 'asset-details.html', 'requests.html'];
+        const fwAllowedPages = ['field.html', 'assets.html', 'asset-details.html', 'requests.html', 'notifications.html'];
         if (adminOnlyPages.includes(pageName) && roleUpper !== 'ADMIN') {
           window.location.href = window.MyAsset ? window.MyAsset.getLandingPage(roleUpper) : '/pages/overview.html';
           return;

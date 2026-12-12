@@ -151,6 +151,35 @@ async function run() {
             body: JSON.stringify({ name: 'Nope', report_type: 'ASSETS', cadence: 'DAILY' })
         })).status, 403);
 
+        // 6. Final Quality Review: Notification preference enforcement (mandatory bypasses min_severity)
+        const notificationService = require('../server/services/notification.service');
+        assert.strictEqual((await fetch(`${API}/notifications/preferences`, {
+            method: 'PUT', headers: mutHeaders(fw1),
+            body: JSON.stringify({ min_severity: 'HIGH', timezone: 'UTC' })
+        })).status, 200);
+        const lowSuppressed = await notificationService.createNotification({
+            organization_id: orgA.user.organization_id, recipient_user_id: fw1.user.id,
+            category: 'INFO', severity: 'LOW', title: 'Low', message: 'Low note', dedup_key: 'fw-low-1', is_mandatory: false
+        });
+        assert.strictEqual(lowSuppressed.created, false);
+        assert.strictEqual(lowSuppressed.reason, 'BELOW_MIN_SEVERITY');
+        const mandDelivered = await notificationService.createNotification({
+            organization_id: orgA.user.organization_id, recipient_user_id: fw1.user.id,
+            category: 'SAFETY_RESTRICTION', severity: 'LOW', title: 'Mandatory', message: 'Must deliver', dedup_key: 'fw-mand-1', is_mandatory: true
+        });
+        assert.strictEqual(mandDelivered.created, true);
+
+        // 7. Real CSV export formula-injection neutralization via /api/v1/reports/asset-register?format=csv
+        await fetch(`${API}/assets`, {
+            method: 'POST', headers: mutHeaders(orgA),
+            body: JSON.stringify({ name: "=CMD|' /C calc'!A0", asset_type_id: cat.id, zone_id: zone1.id, tag_id: 'CSV-901' })
+        });
+        const csvRes = await fetch(`${API}/reports/asset-register?format=csv`, { headers: getHeaders(orgA) });
+        assert.strictEqual(csvRes.status, 200);
+        const csvBody = await csvRes.text();
+        assert.ok(csvBody.includes("'=CMD"), `Expected neutralized formula in CSV, got: ${csvBody}`);
+        assert.strictEqual((await fetch(`${API}/reports/asset-register?format=csv`, { headers: getHeaders(fw1) })).status, 403);
+
         console.log('ALL PHASE 9 NOTIFICATIONS, AUTOMATION & SCHEDULED REPORTS TESTS PASSED!');
     } finally {
         server.close();
