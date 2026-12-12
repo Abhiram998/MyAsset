@@ -73,3 +73,11 @@
 - Added **per-organization concurrency serialization** in `evaluator.service.js` so simultaneous `POST /api/v1/monitoring/evaluate` calls cannot create duplicate alerts (`ce1.alerts_created + ce2.alerts_created === 1`).
 - Verified **13/13 SQLite test suites**, `npm audit --omit=dev` (**0 vulnerabilities**), and Chromium checks across all roles (`0` console/CSP/HTTP errors).
 - PostgreSQL runtime validation, cloud object storage, automatic evaluator scheduling, and BLE monitoring remain explicitly pending/unimplemented.
+
+## Phase 8 — BLE-Based Asset Monitoring, Gateway Management & MyAsset Connect (Implemented Locally on `v2-dev`)
+- **Migrations:** `010_phase8_ble_monitoring.sql` (SQLite) & `009_phase8_ble_monitoring.sql` (PostgreSQL) — `ble_gateways`, `ble_tags`, `ble_observations`, `ble_monitoring_exceptions` (logically independent of legacy `rfid_devices`).
+- **Backend:** `server/services/ble.service.js`, `server/controllers/ble.controller.js`, `server/routes/ble.routes.js` mounted at `/api/v1/ble` (SHA-256 hashed `macgw_...` gateway tokens with timing-safe verification, one-time display, rotation & immediate revocation, RSSI signal quality bands, idempotent observation ingestion, transfer-aware unexpected zone movement detection).
+- **Standalone Python Gateway (`MyAsset Connect`):** `gateway/myasset_connect/` (`buffer.py`, `gateway.py`, `scanner.py`, `simulator.py`, `requirements.txt`, `README.md`, `tests/test_gateway.py`). Uses `bleak` for scanning and bounded local SQLite buffering for intermittent connectivity.
+- **UI:** CSP-strict `client/pages/ble-monitoring.html`, `client/js/pages/ble-monitoring.js`, and `"BLE Gateways"` nav item in `client/js/shell.js`.
+- **Testing Separation:** All BLE tests in Phase 8 are **simulated** (unit + API + browser). **Physical BLE tag detection is NOT VERIFIED** (no physical BLE tag hardware attached).
+- **PostgreSQL Runtime Blocker:** Still **PENDING / BLOCKED** (Docker/Podman/`psql` not installed locally).

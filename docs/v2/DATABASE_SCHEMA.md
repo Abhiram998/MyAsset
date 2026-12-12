@@ -41,3 +41,9 @@
 - Extended `maintenance_requests` (`organization_id`, `zone_id`, `request_source`, `severity`, `is_safety_hazard`, `requires_approval`, `approved_by_user_id`, `approved_at`, `diagnosis`, `repair_summary`, `hold_reason`, `rejected_reason`, `cancelled_reason`, `downtime_start`, `downtime_end`, `repair_duration_minutes`, `labor_cost`, `external_service_cost`, `currency_code`, `service_provider`, `clearance_required`, `updated_at`).
 - Extended `maintenance_schedules` (`organization_id`, `interval_days`, `timezone`, `assigned_staff_id`, `last_service_at`, `next_service_at`, `restrict_on_overdue`, `is_recurring`, `updated_at`) and `maintenance_records` (`organization_id`, `labor_cost`, `external_service_cost`, `parts_cost`, `total_cost`, `currency_code`, `downtime_minutes`, `service_provider`).
 - Added `maintenance_parts`, `maintenance_inspections`, `asset_transfers`, and `transfer_events`.
+
+## Phase 8 Schema Additions (`010` SQLite / `009` PostgreSQL)
+- `ble_gateways` (SHA-256 `credential_hash`, `credential_prefix`, `status`, `scanner_status`, `last_heartbeat_at`, intervals).
+- `ble_tags` (`tag_identifier`, `tag_profile`, unique active identifier & asset link, `last_seen_at`, `last_gateway_id`, `last_zone_id`, `last_rssi`).
+- `ble_observations` (unique `(gateway_id, idempotency_key)`, `observed_at`, `rssi`, `signal_quality`).
+- `ble_monitoring_exceptions` (unique open `(organization_id, dedup_key)`, `UNEXPECTED_ZONE_OBSERVATION`, resolution metadata).

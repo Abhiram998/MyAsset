@@ -95,3 +95,7 @@ All state-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) require CSRF vali
 - `GET /api/v1/monitoring/exceptions` (computed attention queue with deterministic IDs, severity, `source_event_at`, `drill_down_url`)
 - `GET /api/v1/monitoring/freshness` (`generated_at`, `polling_recommended_seconds: 60`, `background_evaluator_scheduled: false`, `ble_monitoring_status: 'NOT_MONITORED'`)
 - `POST /api/v1/monitoring/evaluate` (Admin / Ops Manager manual trigger for idempotent evaluation)
+
+## Phase 8 BLE Monitoring APIs
+- **Gateway-authenticated (`Authorization: Bearer macgw_...`):** `POST /api/v1/ble/ingest/heartbeat`, `POST /api/v1/ble/ingest/observations`.
+- **User-authenticated:** `GET/POST /api/v1/ble/gateways`, `POST /api/v1/ble/gateways/:id/rotate`, `POST /api/v1/ble/gateways/:id/revoke`, `GET/POST /api/v1/ble/tags`, `POST /api/v1/ble/tags/:id/deactivate`, `GET /api/v1/ble/exceptions`, `POST /api/v1/ble/exceptions/:id/resolve`.

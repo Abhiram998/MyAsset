@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MyAsset — BLE Gateways &amp; Monitoring</title>
+<link rel="stylesheet" href="../css/tokens.css">
+<link rel="stylesheet" href="../css/app-shell.css">
+<style>
+  .modal-overlay {
+    position: fixed; inset: 0; background: rgba(18, 24, 20, 0.55); backdrop-filter: blur(4px);
+    display: none; align-items: center; justify-content: center; z-index: 1000; padding: 20px;
+  }
+  .modal-overlay.open { display: flex; }
+  .modal-card {
+    background: var(--panel-bg); border-radius: var(--radius-lg); border: 1px solid rgba(255,255,255,0.9);
+    box-shadow: 10px 16px 36px var(--shadow-dark); width: 100%; max-width: 520px; padding: 24px;
+  }
+  .modal-field { margin-bottom: 12px; }
+  .modal-field label { display: block; font-size: 12px; font-weight: 600; color: var(--text-secondary); margin-bottom: 4px; }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <aside class="app-sidebar" id="appSidebar" aria-label="Sidebar"></aside>
+  <div class="app-main">
+    <header class="app-topbar">
+      <button type="button" class="app-icon-btn app-menu-btn" id="appMenuBtn" aria-label="Open navigation"><svg viewBox="0 0 24 24" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg></button>
+      <div class="app-topbar-actions">
+        <div class="app-user" id="appUser" hidden><span class="app-avatar" aria-hidden="true"></span><span class="app-user-name"></span></div>
+      </div>
+    </header>
+
+    <main class="app-content">
+      <div class="app-page-head">
+        <div>
+          <h1 class="app-page-title">BLE Gateways &amp; Asset Monitoring</h1>
+          <p class="app-page-subtitle">Manage MyAsset Connect gateways, compatible BLE tags, signal quality indicators, and movement exceptions. RSSI is a noisy signal band, not exact distance.</p>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="app-btn" id="openEnrollGwBtn" style="display:none;">+ Enroll Gateway</button>
+          <button type="button" class="app-btn primary" id="openRegTagBtn" style="display:none;">+ Register BLE Tag</button>
+        </div>
+      </div>
+
+      <section class="app-panel" style="margin-bottom:16px;">
+        <h2 style="font-size:16px; margin:0 0 10px;">Registered Gateways</h2>
+        <div id="bleGatewaysList" style="display:flex; flex-direction:column; gap:8px;"><p style="color:var(--text-secondary);">Loading gateways...</p></div>
+      </section>
+
+      <section class="app-panel" style="margin-bottom:16px;">
+        <h2 style="font-size:16px; margin:0 0 10px;">Enrolled BLE Tags</h2>
+        <div id="bleTagsList" style="display:flex; flex-direction:column; gap:8px;"><p style="color:var(--text-secondary);">Loading tags...</p></div>
+      </section>
+
+      <section class="app-panel">
+        <h2 style="font-size:16px; margin:0 0 10px;">Movement &amp; Monitoring Exceptions</h2>
+        <div id="bleExceptionsList" style="display:flex; flex-direction:column; gap:8px;"><p style="color:var(--text-secondary);">Loading exceptions...</p></div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<!-- Enroll Gateway Modal -->
+<div class="modal-overlay" id="enrollGwModal">
+  <div class="modal-card">
+    <h2 style="margin:0 0 14px;">Enroll BLE Gateway</h2>
+    <form id="enrollGwForm">
+      <div class="modal-field"><label for="gwNameInput">Gateway Name *</label><input id="gwNameInput" class="app-input" required placeholder="e.g. Warehouse Gate Scanner"></div>
+      <div class="modal-field"><label for="gwZoneSelect">Monitoring Zone *</label><select id="gwZoneSelect" class="app-input" required></select></div>
+      <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px;">
+        <button type="button" class="app-btn" id="closeEnrollGwBtn">Cancel</button>
+        <button type="submit" class="app-btn primary">Enroll &amp; Issue Token</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Register Tag Modal -->
+<div class="modal-overlay" id="regTagModal">
+  <div class="modal-card">
+    <h2 style="margin:0 0 14px;">Register Compatible BLE Tag</h2>
+    <form id="regTagForm">
+      <div class="modal-field"><label for="tagIdentInput">Tag Identifier *</label><input id="tagIdentInput" class="app-input" required placeholder="e.g. IBEACON-AA01"></div>
+      <div class="modal-field"><label for="tagProfileSelect">Tag Profile</label><select id="tagProfileSelect" class="app-input"><option value="IBEACON">iBeacon</option><option value="EDDYSTONE_UID">Eddystone-UID</option><option value="GENERIC_ADV">Generic Advertisement</option></select></div>
+      <div class="modal-field"><label for="tagAssetSelect">Link Asset (optional)</label><select id="tagAssetSelect" class="app-input"></select></div>
+      <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px;">
+        <button type="button" class="app-btn" id="closeRegTagBtn">Cancel</button>
+        <button type="submit" class="app-btn primary">Register Tag</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- One-Time Token Modal -->
+<div class="modal-overlay" id="tokenModal">
+  <div class="modal-card">
+    <h2 style="margin:0 0 8px;">Gateway Credential Issued</h2>
+    <p style="font-size:12.5px; color:#b91c1c; margin:0 0 12px;">Copy this token now — it will not be displayed again. Set it as <code>MYASSET_GATEWAY_TOKEN</code> in MyAsset Connect.</p>
+    <input id="issuedTokenDisplay" class="app-input" readonly style="font-family:monospace; margin-bottom:14px;">
+    <div style="display:flex; justify-content:flex-end;">
+      <button type="button" class="app-btn primary" id="closeTokenModalBtn">Done</button>
+    </div>
+  </div>
+</div>
+
+<script src="../js/core.js"></script>
+<script src="../js/shell.js"></script>
+<script src="../js/pages/ble-monitoring.js"></script>
+</body>
+</html>

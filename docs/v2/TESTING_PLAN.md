@@ -131,3 +131,11 @@ Every Phase 1 change requires automated positive and negative tests covering:
 - **SQLite Suites:** **13/13 passed** (including expanded `phase7_monitoring_dashboards.test.js` testing concurrent double evaluation deduplication and Supervisor `attendance_sessions.zone_id` scoping for pending attendance corrections).
 - **Dependency Audit:** `npm audit --omit=dev` → **0 vulnerabilities**.
 - **PostgreSQL Runtime Validation:** Still **PENDING / BLOCKED** (Docker, Podman, `psql`, and `postgres` not installed locally).
+
+### Phase 8 BLE Monitoring Verification Run
+- **Python Unit Tests (`MyAsset Connect`):** `Ran 2 tests in 0.051s — OK` (bounded SQLite queue deduplication, ack, oldest-row pruning).
+- **SQLite Suites:** **14/14 passed** (`api.test.js`, `phase1_1`–`phase1_8`, `phase2_roles_delegation`, `phase3_universal_assets`, `phase4_workforce_attendance`, `phase5_work_orders_verification`, `phase6_maintenance_transfers`, `phase7_monitoring_dashboards`, and new `phase8_ble_monitoring.test.js`).
+- **Dependency Audit:** `npm audit --omit=dev` → **0 vulnerabilities**.
+- **Browser Check (Chromium):** Admin enrolled `GW-001` (one-time `macgw_...` modal), registered `IBEACON-TEST1` linked to `Laser Scanner 8`, revoked `GW-001`; Ops Manager confirmed `+ Enroll Gateway` hidden while tag remained visible. `0` console errors, `0` CSP violations, `0` unexpected HTTP errors.
+- **Physical BLE Hardware Testing:** **NOT VERIFIED** (simulation and unit tests only; no compatible physical BLE tag hardware tested).
+- **PostgreSQL Runtime Testing:** Still **PENDING / BLOCKED**.

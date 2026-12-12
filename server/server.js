@@ -201,6 +201,7 @@ app.use('/api/v1/attendance', attendanceRoutes);
 app.use('/api/v1/work-orders', workOrderRoutes);
 app.use('/api/v1/transfers', require('./routes/transfer.routes'));
 app.use('/api/v1/monitoring', require('./routes/monitoring.routes'));
+app.use('/api/v1/ble', require('./routes/ble.routes'));
 
 // Root redirect
 app.get('/', (req, res) => {
