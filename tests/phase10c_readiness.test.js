@@ -85,7 +85,25 @@ async function run() {
                 err => err.status === 503 && err.code === 'LIVE_STORAGE_NOT_CONFIGURED'
             );
             assert.deepStrictEqual(buildPgSslConfig('postgresql://u:p@db.example.com:5432/prod?sslmode=disable'), { rejectUnauthorized: true });
+
+            // Vercel must reject accidental STORAGE_PROVIDER=local
+            process.env.VERCEL = '1';
+            process.env.STORAGE_PROVIDER = 'local';
+            const vercelProv = getStorageProvider();
+            assert.strictEqual(vercelProv.name, 'UNCONFIGURED');
+            await assert.rejects(
+                () => vercelProv.putObject({ organizationId: 1, filename: 'v.png', mimeType: 'image/png', buffer: png }),
+                err => err.status === 503 && err.code === 'LOCAL_STORAGE_UNSUPPORTED_ON_VERCEL'
+            );
+
+            // Reject .env.example placeholder COOKIE_SECRET in production
+            const { validateAuthConfig } = require('../server/config/auth.config');
+            const origSecret = process.env.COOKIE_SECRET;
+            process.env.COOKIE_SECRET = 'CHANGE_ME_TO_HIGH_ENTROPY_RANDOM_SECRET';
+            assert.throws(() => validateAuthConfig(), /placeholder/i);
+            process.env.COOKIE_SECRET = origSecret;
         } finally {
+            delete process.env.VERCEL;
             process.env.NODE_ENV = origEnv;
             if (origStor !== undefined) process.env.STORAGE_PROVIDER = origStor;
         }

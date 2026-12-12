@@ -18,7 +18,8 @@
 | Private evidence object storage abstraction | `READY` (contract) | Yes (if evidence enabled) | `UnconfiguredRemoteStorageProvider` fails closed (`503 LIVE_STORAGE_NOT_CONFIGURED`) in prod |
 | Live cloud evidence bucket (Vercel Blob / S3 / R2) | `NOT_CONFIGURED` | Yes (if evidence enabled) | Local disk is ephemeral on serverless; requires approved cloud adapter |
 | Liveness/readiness checks & `X-Request-Id` | `READY` | Yes | `/api/health` (`200`), `/api/ready` (`200`/`503` sanitized), `phase10c_readiness.test.js` |
-| Backup archive & TOC verification (`pg_dump -Fc`) | `READY_WITH_DOCUMENTED_LIMITATIONS` | Yes | `pg_dump` exit `0`, `278,723` bytes, `59` tables verified via `pg_restore --list`; full restore to second DB requires `CREATEDB` |
+| Backup archive & TOC verification (`pg_dump -Fc`) | `FULL_RESTORE_NOT_VERIFIED` | Yes | `pg_dump` exit `0`, `278,723` bytes, `59` tables verified via `pg_restore --list`; full restore to a disposable DB requires `CREATEDB` |
+| Vercel runtime live execution (`vercel.json`, `api/index.js`) | `IMPLEMENTED_NOT_LIVE_VALIDATED` | Yes (if Vercel chosen) | `api/index.js` exports Express `app` cleanly; `VERCEL=1` rejects `STORAGE_PROVIDER=local` |
 | Background worker (`server/worker/evaluator-worker.js`) | `READY` (code) | Recommended | Multi-process atomic lease (`BEGIN IMMEDIATE` / `pg_advisory_xact_lock`) verified |
 | Production background worker scheduler | `NOT_CONFIGURED` | Recommended | Needs external cron/worker host (do not run continuous loop inside Vercel request) |
 | External Email/SMS/Push delivery | `NOT_CONFIGURED` | Optional | Truthfully reports `NOT_CONFIGURED` |

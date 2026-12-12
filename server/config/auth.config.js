@@ -5,6 +5,7 @@
 const INSECURE_PLACEHOLDERS = new Set([
     'fallback_secret',
     'change_this_to_a_secure_random_secret_in_production',
+    'change_me_to_high_entropy_random_secret',
     'secret',
     'dev_secret',
     'myasset_secret'

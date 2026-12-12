@@ -151,12 +151,15 @@ class UnconfiguredRemoteStorageProvider {
 
 function getStorageProvider() {
     const requested = String(process.env.STORAGE_PROVIDER || process.env.EVIDENCE_STORAGE_PROVIDER || '').trim().toLowerCase();
+    const isVercel = Boolean(process.env.VERCEL);
+    if (requested === 'local' && isVercel) {
+        // Ephemeral serverless filesystem must never silently hold production evidence
+        return new UnconfiguredRemoteStorageProvider('LOCAL_STORAGE_UNSUPPORTED_ON_VERCEL');
+    }
     if (requested === 'local') {
         return new LocalEvidenceStorageProvider();
     }
-    if (process.env.NODE_ENV === 'production') {
-        // Never silently persist production serverless evidence to ephemeral local disk.
-        // Future S3/R2/Vercel Blob private adapters plug in here when live credentials are approved.
+    if (process.env.NODE_ENV === 'production' || isVercel) {
         return new UnconfiguredRemoteStorageProvider('LIVE_STORAGE_NOT_CONFIGURED');
     }
     return new LocalEvidenceStorageProvider();
