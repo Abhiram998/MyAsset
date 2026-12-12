@@ -157,3 +157,10 @@ Every Phase 1 change requires automated positive and negative tests covering:
 - **SQLite Suites:** **15/15 passed** (including expanded CSV formula-injection and mandatory-notification preference bypass tests).
 - **Dependency Audit:** `npm audit --omit=dev` → **0 vulnerabilities**.
 - **Browser Check (Chromium):** Admin ran worker → `SAFETY RESTRICTION` + `RESPONSIBILITY UNRESOLVED` notifications (`COMPLETED`), acknowledged safety notice, marked remaining read → `0 unread`, added `EMAIL` scheduled report (`Status: NOT_CONFIGURED`), `0` console/CSP/HTTP errors. Fixed `fwAllowedPages` in `shell.js` to allow Field Workers access to `/pages/notifications.html`.
+
+
+## Phase 10A — Cross-Module E2E Integration & Full Regression (2026-12-12)
+- **New suite:** `tests/phase10a_e2e_integration.test.js` — 24-step cross-module E2E across Phases 1–9 (org registration, 5 roles, zones, attendance `POST /api/v1/attendance/events`, asset + QR, reservation, checkout, work order + task + PNG evidence + submit + self-verify block + correction + resubmit + verify, safety hazard lock + bypass block + return-while-locked + repair + self-clear block + independent clearance, transfer Alpha→Beta, BLE gateway/tag/observation, monitoring summary, worker run, notifications, formula-safe CSV export, cross-org isolation). Fixed initial test route draft (`/attendance/check-in` → `/attendance/events`).
+- **Results:** **16 / 16 SQLite suites passed** (`TOTAL_FAILED=0`); Python `MyAsset Connect`: **4 / 4 passed** (`0.078s`); `npm audit --omit=dev`: **0 vulnerabilities**; secret scan: **0 leaks** across 300 tracked files.
+- **Measured timings (SQLite, single-org):** `ble_ingest` 1.63–1.74 ms, `monitoring_summary` 4.04–4.98 ms, `work_orders_list` 1.56–1.92 ms, `assets_list` 1.74–1.95 ms, `maintenance_list` 1.47–1.57 ms, `transfers_list` 1.17–1.21 ms, `worker_run` 3.52–3.57 ms, `notifications_list` 1.48–1.60 ms, `csv_export` 1.90–2.21 ms.
+- **Pending:** PostgreSQL runtime validation (`tests/postgres.test.js` & `migrations_pg/001`–`010`) remains blocked because Docker/Podman/PostgreSQL are not installed locally.
