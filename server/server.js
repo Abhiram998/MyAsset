@@ -199,6 +199,7 @@ app.use('/api/v1/teams', teamRoutes);
 app.use('/api/v1/schedules', scheduleRoutes);
 app.use('/api/v1/attendance', attendanceRoutes);
 app.use('/api/v1/work-orders', workOrderRoutes);
+app.use('/api/v1/transfers', require('./routes/transfer.routes'));
 
 // Root redirect
 app.get('/', (req, res) => {

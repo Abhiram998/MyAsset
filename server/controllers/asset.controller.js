@@ -328,6 +328,11 @@ class AssetController {
             }
 
             const nextCondition = String(operational_condition).toUpperCase();
+            if (asset.safety_clearance_required && nextCondition === 'SERVICEABLE') {
+                return res.status(409).json({
+                    error: 'Formal maintenance safety inspection and clearance is required before returning this asset to SERVICEABLE'
+                });
+            }
             if (currentCondition === 'UNSAFE' && nextCondition === 'SERVICEABLE' && !String(reason || '').trim()) {
                 return res.status(400).json({ error: 'A documented clearance reason is required to return UNSAFE equipment to SERVICEABLE' });
             }

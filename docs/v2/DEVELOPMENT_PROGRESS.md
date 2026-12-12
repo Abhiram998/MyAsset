@@ -36,3 +36,9 @@
 - Fixed offline `CHECKLIST_TOGGLE` repository method mismatch & task-ownership validation, invalid `client_timestamp` handling, `CONFLICTED` sync status reporting, cancelled-task progress formula (`completed / (total - cancelled)`), work-order active custody/reservation conflict checks, Supervisor zone scoping on exception reviews, `.gitignore` evidence storage exclusion, and Field Worker evidence download links.
 - Re-verified all 11 SQLite test suites (`0` failures), `npm audit --omit=dev` (`0` vulnerabilities), and 5-role Chromium workflow verification (`0` console errors, `0` CSP violations).
 - PostgreSQL runtime validation (`postgres.test.js`) remains **PENDING / NOT EXECUTED**.
+
+## Phase 6 — Universal Maintenance Management, Safety Clearance & Authorized Asset Transfers (Implemented Locally on `v2-dev`)
+- **Migrations:** `009_phase6_maintenance_transfers.sql` (SQLite) & `008_phase6_maintenance_transfers.sql` (PostgreSQL).
+- **Maintenance & Safety Clearance:** Full lifecycle (`REPORTED`→`CLOSED` + `ON_HOLD`/`REJECTED`/`CANCELLED`, legacy `OPEN`/`IN PROGRESS`/`COMPLETED` mapped), immediate `UNSAFE` + `safety_clearance_required` lock, separation-of-duties formal safety inspection, recurring preventive schedules (`interval_days`, `is_overdue`), parts/cost/downtime tracking with currency checks.
+- **Asset Transfers:** `asset_transfers` & `transfer_events` with `REQUESTED`→`APPROVED`→`IN_TRANSIT`→`COMPLETED` (plus `DISPUTED`/`REJECTED`/`CANCELLED`), concurrent receipt atomic locking, damaged-arrival safety restriction, BLE Phase 8 integration contract snapshot, and CSP-strict `/pages/transfers.html` UI (including `GET /api/v1/transfers/destination-zones` for Supervisors).
+- **PostgreSQL Runtime Blocker:** Verified `docker`, `podman`, `psql`, and `postgres` are not installed locally; PostgreSQL runtime testing remains **PENDING / BLOCKED**.

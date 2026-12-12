@@ -85,3 +85,7 @@ All state-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) require CSRF vali
 - `POST /api/v1/tasks/:id/evidence/upload`, `GET /api/v1/tasks/evidence/:evidenceId/download` — Private local-storage evidence upload (multipart/base64, MIME + magic-byte + 5MB limit) and authorized download (`nosniff`).
 - `POST /api/v1/tasks/:id/submit`, `POST /api/v1/tasks/:id/verify` — Configurable verification submission (`attempt_number`, snapshots) and supervisory `VERIFIED` / `CORRECTION_REQUESTED` review (self-verification blocked `403`, concurrent verify protected `409`).
 - `POST /api/v1/tasks/offline-sync` — Idempotent (`work_offline_events`) offline work update synchronization (`TASK_START`, `CHECKLIST_TOGGLE`, `PROGRESS_NOTE`, `TASK_SUBMIT`).
+
+## Phase 6 APIs
+- **Maintenance:** `GET /api/v1/maintenance/summary`, `GET /api/v1/maintenance/requests/:id`, `POST /api/v1/maintenance/requests/:id/approve`, `POST /api/v1/maintenance/requests/:id/assign`, `PATCH /api/v1/maintenance/requests/:id/progress`, `POST /api/v1/maintenance/requests/:id/parts`, `POST /api/v1/maintenance/requests/:id/inspect`.
+- **Transfers:** `GET /api/v1/transfers/destination-zones`, `GET /api/v1/transfers`, `POST /api/v1/transfers`, `GET /api/v1/transfers/:id`, `POST /api/v1/transfers/:id/approve`, `POST /api/v1/transfers/:id/dispatch`, `POST /api/v1/transfers/:id/receive`, `POST /api/v1/transfers/:id/cancel`.
