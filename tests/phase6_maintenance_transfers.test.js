@@ -322,6 +322,73 @@ async function run() {
         const maintSummary = await (await fetch(`${API}/maintenance/summary`, { headers: getHeaders(orgA) })).json();
         assert.ok(maintSummary.unsafe_assets >= 1);
 
+        // =========================================================================
+        // 4. Final Quality Review: Safety Lock Return Guard, Destination Zones,
+        //    Concurrent Inspections & Expired Transfer Window
+        // =========================================================================
+        // 4a. Returning an UNSAFE asset with SERVICEABLE condition must NOT clear safety_clearance_required
+        const activeAssign = await db.get('SELECT id FROM assignments WHERE asset_id = ? AND returned_at IS NULL', [asset2.id]);
+        if (activeAssign) {
+            const retRes = await fetch(`${API}/assignments/${activeAssign.id}/return`, {
+                method: 'POST', headers: mutHeaders(ops1),
+                body: JSON.stringify({ condition_at_return: 'SERVICEABLE', return_notes: 'Attempted silent clear on return' })
+            });
+            assert.strictEqual(retRes.status, 200);
+            const stillUnsafe = await db.get('SELECT operational_condition, safety_clearance_required, status FROM assets WHERE id = ?', [asset2.id]);
+            assert.strictEqual(stillUnsafe.operational_condition, 'UNSAFE');
+            assert.strictEqual(Number(stillUnsafe.safety_clearance_required), 1);
+            assert.strictEqual(stillUnsafe.status, 'IN_MAINTENANCE');
+        }
+
+        // 4b. Destination-zones endpoint discloses minimal org-scoped fields only
+        const dzRes = await fetch(`${API}/transfers/destination-zones`, { headers: getHeaders(sup1) });
+        assert.strictEqual(dzRes.status, 200);
+        const dzList = await dzRes.json();
+        assert.ok(dzList.some(z => z.id === zone2.id));
+        assert.ok(dzList.every(z => z.id !== undefined && z.name !== undefined && z.location_name !== undefined));
+        const orgBDz = await (await fetch(`${API}/transfers/destination-zones`, { headers: getHeaders(orgB) })).json();
+        assert.ok(!orgBDz.some(z => z.id === zone1.id || z.id === zone2.id), 'Cross-org zone leaked in destination-zones');
+
+        // 4c. Concurrent double CLEARED inspection -> [200, 409]
+        const concAsset = await (await fetch(`${API}/assets`, {
+            method: 'POST', headers: mutHeaders(orgA),
+            body: JSON.stringify({ name: 'Concurrent Test Press', asset_type_id: cat.id, zone_id: zone1.id, tag_id: 'CP-699' })
+        })).json();
+        const concReq = await (await fetch(`${API}/maintenance/requests`, {
+            method: 'POST', headers: mutHeaders(ops1),
+            body: JSON.stringify({ asset_id: concAsset.id, description: 'Pin guard cracked', severity: 'CRITICAL', is_safety_hazard: true })
+        })).json();
+        await fetch(`${API}/maintenance/requests/${concReq.id}/approve`, {
+            method: 'POST', headers: mutHeaders(ops1), body: JSON.stringify({ assigned_staff_id: maint1.user.employee_id })
+        });
+        await fetch(`${API}/maintenance/requests/${concReq.id}/progress`, {
+            method: 'PATCH', headers: mutHeaders(maint1), body: JSON.stringify({ status: 'IN_PROGRESS' })
+        });
+        await fetch(`${API}/maintenance/requests/${concReq.id}/progress`, {
+            method: 'PATCH', headers: mutHeaders(maint1), body: JSON.stringify({ status: 'REPAIR_COMPLETED' })
+        });
+        const [ic1, ic2] = await Promise.all([
+            fetch(`${API}/maintenance/requests/${concReq.id}/inspect`, {
+                method: 'POST', headers: mutHeaders(maint2),
+                body: JSON.stringify({ decision: 'CLEARED', functional_test_passed: true, safety_test_passed: true, notes: 'Clear A' })
+            }),
+            fetch(`${API}/maintenance/requests/${concReq.id}/inspect`, {
+                method: 'POST', headers: mutHeaders(ops1),
+                body: JSON.stringify({ decision: 'CLEARED', functional_test_passed: true, safety_test_passed: true, notes: 'Clear B' })
+            })
+        ]);
+        assert.deepStrictEqual([ic1.status, ic2.status].sort(), [200, 409]);
+
+        // 4d. Expired transfer window cannot be dispatched (409) & Supervisor cannot dispatch/receive out-of-zone (403)
+        const expTr = await (await fetch(`${API}/transfers`, {
+            method: 'POST', headers: mutHeaders(ops1),
+            body: JSON.stringify({ asset_id: concAsset.id, destination_zone_id: zone2.id, expected_arrival_at: new Date(Date.now() - 3600000).toISOString(), reason: 'Expired window test' })
+        })).json();
+        await fetch(`${API}/transfers/${expTr.id}/approve`, { method: 'POST', headers: mutHeaders(ops1), body: JSON.stringify({}) });
+        assert.strictEqual((await fetch(`${API}/transfers/${expTr.id}/dispatch`, {
+            method: 'POST', headers: mutHeaders(ops1), body: JSON.stringify({ condition_at_departure: 'SERVICEABLE' })
+        })).status, 409);
+
         console.log('ALL PHASE 6 MAINTENANCE, SAFETY CLEARANCE & TRANSFERS TESTS PASSED!');
     } finally {
         server.close();

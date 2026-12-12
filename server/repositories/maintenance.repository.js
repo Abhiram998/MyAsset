@@ -188,12 +188,12 @@ class MaintenanceRepository {
 
                 const remainingRow = await db.prepare(`
                     SELECT COUNT(*) as count FROM maintenance_requests 
-                    WHERE asset_id = ? AND status != 'COMPLETED' AND id != ?
+                    WHERE asset_id = ? AND status NOT IN ('COMPLETED', 'CLEARED', 'CLOSED', 'CANCELLED', 'REJECTED') AND id != ?
                 `).get(request.asset_id, id);
                 const remaining = remainingRow?.count || 0;
 
                 if (remaining === 0) {
-                    await db.prepare(`UPDATE assets SET status = 'AVAILABLE' WHERE id = ? AND status = 'IN_MAINTENANCE'`).run(request.asset_id);
+                    await db.prepare(`UPDATE assets SET status = 'AVAILABLE' WHERE id = ? AND status = 'IN_MAINTENANCE' AND safety_clearance_required = 0 AND operational_condition = 'SERVICEABLE'`).run(request.asset_id);
                 }
             }
         });

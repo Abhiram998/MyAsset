@@ -28,3 +28,7 @@ Given `(organizationId, zoneId, operationType)`:
 - **Canonical Task States:** `CREATED`, `ASSIGNED`, `IN_PROGRESS`, `SUBMITTED`, `CORRECTION_REQUESTED`, `VERIFIED`/`COMPLETED`, `ON_HOLD`, `CANCELLED` (legacy `'IN PROGRESS'` and `'VERIFICATION'` normalized on migration).
 - **Progress Calculation Formula:** `active_total = total_tasks - cancelled`; `percent_verified = active_total > 0 ? Math.round((verified_completed / active_total) * 100) : 0`. Overdue is computed independently (`due_date < now` and status not in `VERIFIED`, `COMPLETED`, `CANCELLED`).
 - **Verification & Responsibility Routing:** Worker self-verification is blocked (`403`). Verification routes via `ResponsibilityService` (assigned Supervisor → delegation → single Ops Manager fallback → `RESPONSIBILITY_ASSIGNMENT_REQUIRED` / `NO_ELIGIBLE_OPERATIONS_MANAGER`).
+
+## Phase 6 Maintenance & Transfer Lifecycles (Implemented)
+- **Maintenance:** `REPORTED` → `TRIAGED` → `APPROVED` → `ASSIGNED` → `IN_PROGRESS` → `REPAIR_COMPLETED` → `INSPECTION_PENDING` → `CLEARED` → `CLOSED` (+ `ON_HOLD`, `REJECTED`, `CANCELLED`). Legacy `OPEN`/`IN PROGRESS`/`COMPLETED` mapped canonically.
+- **Asset Transfers:** `REQUESTED` → `APPROVED` → `READY_FOR_DISPATCH` → `IN_TRANSIT` → `RECEIVED` → `COMPLETED` (+ `REJECTED`, `CANCELLED`, `DISPUTED`). Asset `zone_id` moves only upon serviceable destination receipt. Overdue status is derived (`expected_arrival_at < now`). BLE proximity monitoring remains a planned Phase 8 integration (contract snapshot fields exposed only).

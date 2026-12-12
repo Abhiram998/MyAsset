@@ -279,13 +279,22 @@ class AssignmentRepository {
                 throw err;
             }
 
+            // Never allow returning an asset to silently clear an active UNSAFE / safety_clearance_required lock
+            const preserveSafetyLock = Boolean(asset && Number(asset.safety_clearance_required) === 1);
+            const finalAssetStatus = preserveSafetyLock ? 'IN_MAINTENANCE' : nextAssetStatus;
+            const finalAssetCondition = (preserveSafetyLock && nextAssetCondition === 'SERVICEABLE')
+                ? (asset.operational_condition || 'UNSAFE')
+                : nextAssetCondition;
+            const setSafetyLock = preserveSafetyLock ? 1 : 0;
+
             await db.prepare(`
                 UPDATE assets
                 SET status = ?,
                     operational_condition = ?,
+                    safety_clearance_required = ?,
                     updated_at = CURRENT_TIMESTAMP
                 WHERE id = ? AND organization_id = ?
-            `).run(nextAssetStatus, nextAssetCondition, assignment.asset_id, user.organization_id);
+            `).run(finalAssetStatus, finalAssetCondition, setSafetyLock, assignment.asset_id, user.organization_id);
 
             await db.prepare(`
                 INSERT INTO activity (organization_id, employee_id, action, asset_id, zone_id, details)

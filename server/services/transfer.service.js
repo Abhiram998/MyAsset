@@ -192,6 +192,13 @@ class TransferService {
                 err.status = check.status || 409;
                 throw err;
             }
+            const asset = await assertAssetInOrg(db, tr.asset_id, actor.organization_id);
+            const alloc = canAllocateAsset(asset);
+            if (!alloc.allowed) {
+                const err = new Error(`Asset can no longer be approved for operational transfer: ${alloc.reason}`);
+                err.status = 409;
+                throw err;
+            }
             const lock = await db.run(
                 `UPDATE asset_transfers
                  SET status = 'APPROVED',
@@ -243,6 +250,30 @@ class TransferService {
                 err.status = check.status || 409;
                 throw err;
             }
+            if (tr.expected_arrival_at && new Date(tr.expected_arrival_at) < new Date()) {
+                const err = new Error('Transfer authorization window has expired; request a new approval');
+                err.status = 409;
+                throw err;
+            }
+            if (actor.role_name === 'SITE / CREW SUPERVISOR') {
+                const zones = await responsibilityService.getEffectiveZonesForUser(actor);
+                if (!tr.source_zone_id || !zones.includes(Number(tr.source_zone_id))) {
+                    const err = new Error('Supervisors can only dispatch transfers originating from their assigned or delegated zones');
+                    err.status = 403;
+                    throw err;
+                }
+            } else if (actor.role_name === 'FIELD WORKER' && Number(tr.source_custodian_id) !== Number(actor.employee_id)) {
+                const err = new Error('Only the current custodian or authorized manager can dispatch this transfer');
+                err.status = 403;
+                throw err;
+            }
+            const asset = await assertAssetInOrg(db, tr.asset_id, actor.organization_id);
+            const alloc = canAllocateAsset(asset);
+            if (!alloc.allowed) {
+                const err = new Error(`Asset cannot be dispatched because its state is restricted: ${alloc.reason}`);
+                err.status = 409;
+                throw err;
+            }
             const lock = await db.run(
                 `UPDATE asset_transfers
                  SET status = 'IN_TRANSIT',
@@ -292,6 +323,18 @@ class TransferService {
             if (!check.valid) {
                 const err = new Error(check.error);
                 err.status = check.status || 409;
+                throw err;
+            }
+            if (actor.role_name === 'SITE / CREW SUPERVISOR') {
+                const zones = await responsibilityService.getEffectiveZonesForUser(actor);
+                if (!tr.destination_zone_id || !zones.includes(Number(tr.destination_zone_id))) {
+                    const err = new Error('Supervisors can only confirm receipt for transfers arriving at their assigned or delegated zones');
+                    err.status = 403;
+                    throw err;
+                }
+            } else if (actor.role_name === 'FIELD WORKER' && Number(tr.destination_custodian_id) !== Number(actor.employee_id)) {
+                const err = new Error('Only the designated destination custodian or authorized manager can confirm receipt');
+                err.status = 403;
                 throw err;
             }
             const lock = await db.run(

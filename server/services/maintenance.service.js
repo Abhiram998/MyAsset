@@ -501,10 +501,20 @@ class MaintenanceService {
             inspId = res.lastInsertRowid;
 
             if (decision === 'CLEARED') {
-                await db.run(
-                    `UPDATE maintenance_requests SET status = 'CLEARED', completed_at = COALESCE(completed_at, CURRENT_TIMESTAMP), downtime_end = COALESCE(downtime_end, CURRENT_TIMESTAMP), updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
-                    [reqRow.id]
+                const lock = await db.run(
+                    `UPDATE maintenance_requests
+                     SET status = 'CLEARED',
+                         completed_at = COALESCE(completed_at, CURRENT_TIMESTAMP),
+                         downtime_end = COALESCE(downtime_end, CURRENT_TIMESTAMP),
+                         updated_at = CURRENT_TIMESTAMP
+                     WHERE id = ? AND organization_id = ? AND status IN ('REPAIR_COMPLETED', 'INSPECTION_PENDING')`,
+                    [reqRow.id, actor.organization_id]
                 );
+                if (!lock || lock.changes === 0) {
+                    const err = new Error('Maintenance request was already cleared or is not awaiting inspection');
+                    err.status = 409;
+                    throw err;
+                }
                 // Only remove safety_clearance_required if no other open safety hazard request exists on the asset
                 const otherOpenHazard = await db.get(
                     `SELECT id FROM maintenance_requests WHERE asset_id = ? AND organization_id = ? AND id != ? AND is_safety_hazard = 1 AND status NOT IN ('CLEARED', 'CLOSED', 'CANCELLED', 'REJECTED')`,
