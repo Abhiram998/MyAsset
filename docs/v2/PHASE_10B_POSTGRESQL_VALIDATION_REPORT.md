@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-12  
 **Branch:** `v2-dev` (local checkpoint; **not pushed**, `main` unchanged at `76eb6e74bc61881291ef56b2a8153cfa636fdb42`)  
-**Status:** **READY (with documented V1 legacy `postgres.test.js` drift note)**
+**Status:** **READY — ALL 20 AUTOMATED SUITES (18 SQLite + 2 PostgreSQL) PASS**
 
 ---
 
@@ -33,10 +33,10 @@
 
 | ID | Severity | Area | Root Cause | Fix & Verification |
 |---|---|---|---|---|
-| `P10B-00` | **HIGH (security)** | `server/db/postgres.js`, `database.js`, `postgres.test.js` | Initial local SSL check used `connectionString.includes(...)` (could match remote URLs) and defaulted remote TLS to `rejectUnauthorized: false`. | Added shared `buildPgSslConfig(connectionString)`: exact `URL.hostname` loopback check (`localhost`, `127.0.0.1`, `::1`), `sslmode=disable` honored only outside `production`, remote/prod defaults to `rejectUnauthorized: true`. |
+| `P10B-00` | **HIGH (security)** | `server/db/postgres.js`, `database.js`, `postgres.test.js` | Initial local SSL check used `connectionString.includes(...)` (could match remote URLs) and defaulted remote TLS to `rejectUnauthorized: false`; `PG_SSL_REJECT_UNAUTHORIZED=false` needed to be disallowed in `production`. | Added shared `buildPgSslConfig(connectionString)`: exact `URL.hostname` loopback check (`localhost`, `127.0.0.1`, `::1`), `sslmode=disable` and `PG_SSL_REJECT_UNAUTHORIZED=false` honored **only** when `NODE_ENV !== 'production'`, remote/prod strictly enforces `rejectUnauthorized: true`. Verified **`11/11` TLS unit assertions**. |
 | `P10B-01` | **HIGH** | `server/db/database.js` (`adaptSqlForPostgres`) | `INSERT INTO organization_configs` appended `RETURNING id`, failing on PG (`42703: column "id" does not exist`) because `organization_configs` uses `organization_id` as PK. | Extended `RETURNING organization_id as id` rule to `(settings\|organization_configs)`. Verified live on PG 16.16. |
 | `P10B-02` | **CRITICAL (safety)** | `server/services/maintenance.service.js`, `server/db/database.js` | Reporting a safety hazard failed on PG (`42804: column "safety_clearance_required" is of type boolean but expression is of type integer`), preventing asset locking. | Expanded `adaptSqlForPostgres` boolean literal conversion (`0`/`1` → `FALSE`/`TRUE`) across all V2 boolean columns and bound native booleans in `maintenance.service.js` for `is_safety_hazard` / `requires_safety_clearance`. Verified live safety lock + bypass block + independent clearance on PG 16.16. |
-| `P10B-03` | Medium (test-only) | `tests/postgres.test.js` | Legacy V1 test lacked `X-CSRF-Token`/`Origin` headers (added in Phase 1.2), looked up org by non-unique name on repeat runs, referenced out-of-scope `server` in `catch`, and called deprecated V1 `POST /api/v1/assets/:id/archive`. | Fixed CSRF headers, `let server`, and idempotent org lookup. Steps 1–7 (connection, 25 tables, 5 roles, 5-role auth, cross-org isolation, asset CRUD + auto tag + history) **PASS**; legacy Step 7 `/archive` returns `404` because V2 replaced that route. |
+| `P10B-03` | Medium (test-only) | `tests/postgres.test.js` | Legacy V1 test lacked `X-CSRF-Token`/`Origin` headers (added in Phase 1.2), looked up org by non-unique name on repeat runs, referenced out-of-scope `server` in `catch`, and called deprecated V1 `POST /api/v1/assets/:id/archive` and `POST /api/v1/alerts/:id/resolve`. | Reconciled cleanly to authoritative V2 routes (`DELETE /api/v1/assets/:id`, `PATCH /api/v1/alerts/:id/resolve`), added CSRF/Origin headers, `let server`, and idempotent org lookup without recreating deprecated endpoints or weakening security. **`14/14` steps PASS** against PostgreSQL 16.16. |
 
 ---
 
@@ -76,4 +76,4 @@
 3. External Email/SMS/Push delivery providers — **NOT_CONFIGURED**.
 4. Physical BLE tag detection & RF range — **NOT VERIFIED**.
 5. Gateway production process supervision — **NOT DEPLOYED**.
-6. Legacy V1 `tests/postgres.test.js` Steps 7–14 still reference deprecated V1 endpoints; V2 coverage is verified by `tests/phase10b_postgres_validation.test.js`.
+6. Temporary credential cleanup: when local PG testing is no longer needed, remove `C:\Users\Abhi\Projects\MyAsset\.env.test.local` (`Remove-Item .env.test.local -Force`). Do not commit it.

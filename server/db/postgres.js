@@ -29,17 +29,18 @@ function buildPgSslConfig(connectionString) {
         // Fallback safely: if URL parsing fails, require verified TLS
         return { rejectUnauthorized: true };
     }
+    const isProduction = process.env.NODE_ENV === 'production';
     const isLoopback = hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1' || hostname === '[::1]';
     if (isLoopback) {
         return false;
     }
-    const isProduction = process.env.NODE_ENV === 'production';
     if (!isProduction && sslMode === 'disable') {
         return false;
     }
-    // Remote / production connections keep TLS certificate verification enabled by default
-    const allowSelfSigned = process.env.PG_SSL_REJECT_UNAUTHORIZED === 'false';
-    return { rejectUnauthorized: !allowSelfSigned };
+    // Production connections MUST keep strict TLS certificate verification enabled.
+    // Self-signed opt-out is restricted strictly to non-production development/test.
+    const allowSelfSignedDev = !isProduction && process.env.PG_SSL_REJECT_UNAUTHORIZED === 'false';
+    return { rejectUnauthorized: !allowSelfSignedDev };
 }
 
 function getPool() {

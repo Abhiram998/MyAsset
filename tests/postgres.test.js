@@ -264,9 +264,9 @@ async function runPostgresTestSuite() {
         }
         console.log('  ✓ Asset history retrieved successfully');
 
-        // Archive and restore
-        const archRes = await request(`/api/v1/assets/${createdAssetId}/archive`, {
-            method: 'POST',
+        // Archive (V2 authoritative route: DELETE /api/v1/assets/:id) and restore
+        const archRes = await request(`/api/v1/assets/${createdAssetId}`, {
+            method: 'DELETE',
             cookie: sessions['ADMIN']
         });
         if (archRes.status !== 200) throw new Error(`Failed to archive asset: ${archRes.status} ${JSON.stringify(archRes.data)}`);
@@ -425,12 +425,12 @@ async function runPostgresTestSuite() {
         }
         console.log('  ✓ Alert deduplication confirmed');
 
-        // Resolve alert
+        // Resolve alert (V2 route: PATCH /api/v1/alerts/:id/resolve)
         const resAlert = await request(`/api/v1/alerts/${alertId}/resolve`, {
-            method: 'POST',
+            method: 'PATCH',
             cookie: sessions['ADMIN']
         });
-        if (resAlert.status !== 200) throw new Error('Alert resolution failed');
+        if (resAlert.status !== 200) throw new Error(`Alert resolution failed: ${resAlert.status} ${JSON.stringify(resAlert.data)}`);
         console.log('✅ Alerts creation, deduplication, and resolution verified.');
 
         // 12. Reports & CSV Export
