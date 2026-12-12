@@ -59,3 +59,13 @@ desktop.ini
 
 # Vercel deployment artifacts
 .vercel/
+
+# Python / MyAsset Connect gateway artifacts
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+.pytest_cache/
+gateway_buffer.sqlite*
+gateway/myasset_connect/*.log
+gateway/myasset_connect/.env

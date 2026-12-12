@@ -185,6 +185,59 @@ async function run() {
         // 7. Field Worker cannot enroll/revoke/list gateways (403)
         assert.strictEqual((await fetch(`${API}/ble/gateways`, { headers: getHeaders(fw1) })).status, 403);
 
+        // 8. Final Quality Review: Rotation invalidates old token, authorized transfer suppresses false exception,
+        //    stale buffered observation does not overwrite newer last_seen_at, concurrent duplicate ingestion
+        const oldGw2Hdr = gw2Hdr;
+        const rot = await (await fetch(`${API}/ble/gateways/${gw2.gateway.id}/rotate`, {
+            method: 'POST', headers: mutHeaders(orgA)
+        })).json();
+        assert.ok(rot.credential_token && rot.credential_token !== gw2.credential_token);
+        assert.strictEqual((await fetch(`${API}/ble/ingest/heartbeat`, {
+            method: 'POST', headers: oldGw2Hdr, body: JSON.stringify({ scanner_status: 'OK' })
+        })).status, 401);
+        const newGw2Hdr = { 'Content-Type': 'application/json', Authorization: `Bearer ${rot.credential_token}` };
+        assert.strictEqual((await fetch(`${API}/ble/ingest/heartbeat`, {
+            method: 'POST', headers: newGw2Hdr, body: JSON.stringify({ scanner_status: 'OK' })
+        })).status, 200);
+
+        // Authorized transfer Zone 1 -> Zone 2 suppresses false UNEXPECTED_ZONE_OBSERVATION
+        const tr = await (await fetch(`${API}/transfers`, {
+            method: 'POST', headers: mutHeaders(ops1),
+            body: JSON.stringify({ asset_id: asset.id, destination_zone_id: zone2.id, reason: 'Planned move' })
+        })).json();
+        await fetch(`${API}/transfers/${tr.id}/approve`, { method: 'POST', headers: mutHeaders(ops1), body: JSON.stringify({}) });
+
+        const newerTs = new Date().toISOString();
+        const obsAuth = await (await fetch(`${API}/ble/ingest/observations`, {
+            method: 'POST', headers: newGw2Hdr,
+            body: JSON.stringify({ observations: [{ idempotency_key: 'o-auth-tr', tag_identifier: 'IBEACON-801', rssi: -61, observed_at: newerTs }] })
+        })).json();
+        assert.strictEqual(obsAuth.accepted, 1);
+        assert.strictEqual(obsAuth.exceptions_raised, 0);
+
+        // Stale buffered observation must NOT overwrite newer last_seen_at
+        const staleTs = new Date(Date.now() - 3600000).toISOString();
+        await fetch(`${API}/ble/ingest/observations`, {
+            method: 'POST', headers: newGw2Hdr,
+            body: JSON.stringify({ observations: [{ idempotency_key: 'o-stale-1', tag_identifier: 'IBEACON-801', rssi: -85, observed_at: staleTs }] })
+        });
+        const tagCheck = await db.get('SELECT last_seen_at, last_rssi FROM ble_tags WHERE tag_identifier = ?', ['IBEACON-801']);
+        assert.strictEqual(tagCheck.last_seen_at, newerTs);
+        assert.strictEqual(tagCheck.last_rssi, -61);
+
+        // Concurrent duplicate observation ingestion -> accepted + duplicates === 2, accepted === 1
+        const [cd1, cd2] = await Promise.all([
+            fetch(`${API}/ble/ingest/observations`, {
+                method: 'POST', headers: newGw2Hdr,
+                body: JSON.stringify({ observations: [{ idempotency_key: 'o-conc-dup', tag_identifier: 'IBEACON-801', rssi: -60, observed_at: new Date().toISOString() }] })
+            }).then(r => r.json()),
+            fetch(`${API}/ble/ingest/observations`, {
+                method: 'POST', headers: newGw2Hdr,
+                body: JSON.stringify({ observations: [{ idempotency_key: 'o-conc-dup', tag_identifier: 'IBEACON-801', rssi: -60, observed_at: new Date().toISOString() }] })
+            }).then(r => r.json())
+        ]);
+        assert.strictEqual(cd1.accepted + cd2.accepted, 1);
+
         console.log('ALL PHASE 8 BLE MONITORING & GATEWAY TESTS PASSED!');
     } finally {
         server.close();

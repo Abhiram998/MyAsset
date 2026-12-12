@@ -2,14 +2,16 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest.mock import MagicMock
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from buffer import ObservationBuffer
+from gateway import GatewayClient, flush_buffer
 from simulator import generate_simulated_observations
 
 
-class TestObservationBuffer(unittest.TestCase):
+class TestMyAssetConnectGateway(unittest.TestCase):
     def test_enqueue_dedup_and_ack(self):
         with tempfile.TemporaryDirectory() as tmp:
             db_path = os.path.join(tmp, "buf.sqlite")
@@ -17,7 +19,7 @@ class TestObservationBuffer(unittest.TestCase):
             obs = generate_simulated_observations(["TAG-AA-01"], rssi=-64)[0]
 
             self.assertTrue(buf.enqueue(obs))
-            self.assertFalse(buf.enqueue(obs))  # Duplicate idempotency_key ignored
+            self.assertFalse(buf.enqueue(obs))
             self.assertEqual(buf.size(), 1)
 
             batch = buf.peek_batch(10)
@@ -28,20 +30,68 @@ class TestObservationBuffer(unittest.TestCase):
             self.assertEqual(buf.size(), 0)
             buf.close()
 
-    def test_bounded_queue_drops_oldest(self):
+    def test_persistence_across_restart_and_bounded_eviction(self):
         with tempfile.TemporaryDirectory() as tmp:
             db_path = os.path.join(tmp, "buf.sqlite")
-            buf = ObservationBuffer(db_path=db_path, max_rows=3)
+            buf1 = ObservationBuffer(db_path=db_path, max_rows=3)
             for i in range(5):
-                buf.enqueue({
+                buf1.enqueue({
                     "idempotency_key": f"k-{i}",
                     "tag_identifier": f"TAG-{i}",
                     "rssi": -70,
                     "observed_at": "2026-12-12T00:00:00+00:00",
                 })
-            self.assertEqual(buf.size(), 3)
-            keys = [item["idempotency_key"] for item in buf.peek_batch(10)]
+            buf1.close()
+
+            buf2 = ObservationBuffer(db_path=db_path, max_rows=3)
+            self.assertEqual(buf2.size(), 3)
+            keys = [item["idempotency_key"] for item in buf2.peek_batch(10)]
             self.assertEqual(keys, ["k-2", "k-3", "k-4"])
+            buf2.close()
+
+    def test_credential_prefix_validation(self):
+        with self.assertRaises(ValueError):
+            GatewayClient("http://localhost:3000", "not_a_valid_token")
+
+    def test_flush_handles_success_network_error_429_5xx_and_401(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db_path = os.path.join(tmp, "buf.sqlite")
+            buf = ObservationBuffer(db_path=db_path, max_rows=10)
+            obs = generate_simulated_observations(["TAG-FLUSH-1"], rssi=-60)[0]
+            buf.enqueue(obs)
+
+            client = MagicMock()
+            # 1. Network exception keeps row buffered and increments attempts
+            client.upload_batch.side_effect = ConnectionError("network down")
+            res_net = flush_buffer(client, buf)
+            self.assertEqual(res_net["uploaded"], 0)
+            self.assertEqual(res_net["buffered"], 1)
+            self.assertEqual(buf.peek_batch(1)[0]["attempts"], 1)
+
+            # 2. HTTP 503 keeps row buffered
+            client.upload_batch.side_effect = None
+            client.upload_batch.return_value = (503, {"error": "unavailable"})
+            res_503 = flush_buffer(client, buf)
+            self.assertEqual(res_503["uploaded"], 0)
+            self.assertEqual(res_503["buffered"], 1)
+
+            # 3. HTTP 429 keeps row buffered
+            client.upload_batch.return_value = (429, {"error": "rate limited"})
+            res_429 = flush_buffer(client, buf)
+            self.assertEqual(res_429["uploaded"], 0)
+            self.assertEqual(res_429["buffered"], 1)
+
+            # 4. HTTP 401 halts and flags revoked without deleting buffered data
+            client.upload_batch.return_value = (401, {"error": "revoked"})
+            res_401 = flush_buffer(client, buf)
+            self.assertTrue(res_401["revoked"])
+            self.assertEqual(res_401["buffered"], 1)
+
+            # 5. HTTP 200 acknowledges and clears queue
+            client.upload_batch.return_value = (200, {"accepted": 1})
+            res_ok = flush_buffer(client, buf)
+            self.assertEqual(res_ok["uploaded"], 1)
+            self.assertEqual(buf.size(), 0)
             buf.close()
 
 

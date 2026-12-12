@@ -81,3 +81,9 @@
 - **UI:** CSP-strict `client/pages/ble-monitoring.html`, `client/js/pages/ble-monitoring.js`, and `"BLE Gateways"` nav item in `client/js/shell.js`.
 - **Testing Separation:** All BLE tests in Phase 8 are **simulated** (unit + API + browser). **Physical BLE tag detection is NOT VERIFIED** (no physical BLE tag hardware attached).
 - **PostgreSQL Runtime Blocker:** Still **PENDING / BLOCKED** (Docker/Podman/`psql` not installed locally).
+
+### Phase 8 Final Quality Review
+- Added Python/gateway `.gitignore` rules (`__pycache__/`, `*.pyc`, `.venv/`, `gateway_buffer.sqlite*`, gateway logs/`.env`).
+- Expanded `gateway/myasset_connect/tests/test_gateway.py` to 4 unit tests covering persistence across restart, bounded eviction, credential prefix validation, network outage buffering, HTTP 503/429 retry preservation, HTTP 401 revocation halt, and HTTP 200 ack.
+- Expanded `tests/phase8_ble_monitoring.test.js` covering credential rotation invalidating old tokens (`401`), authorized transfer suppressing false `UNEXPECTED_ZONE_OBSERVATION`, stale buffered observation NOT overwriting newer `last_seen_at`/`last_rssi`, and concurrent duplicate observation ingestion (`accepted === 1`).
+- **Physical BLE hardware verification remains NOT VERIFIED.** **PostgreSQL runtime validation remains PENDING / BLOCKED.**

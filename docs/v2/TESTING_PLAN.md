@@ -139,3 +139,9 @@ Every Phase 1 change requires automated positive and negative tests covering:
 - **Browser Check (Chromium):** Admin enrolled `GW-001` (one-time `macgw_...` modal), registered `IBEACON-TEST1` linked to `Laser Scanner 8`, revoked `GW-001`; Ops Manager confirmed `+ Enroll Gateway` hidden while tag remained visible. `0` console errors, `0` CSP violations, `0` unexpected HTTP errors.
 - **Physical BLE Hardware Testing:** **NOT VERIFIED** (simulation and unit tests only; no compatible physical BLE tag hardware tested).
 - **PostgreSQL Runtime Testing:** Still **PENDING / BLOCKED**.
+
+### Phase 8 Final Quality Review Run
+- **Python `MyAsset Connect` Tests:** `Ran 4 tests in 0.067s — OK` (dedup, ack, restart persistence, bounded eviction, token validation, network/503/429/401/200 flush behavior).
+- **SQLite Suites:** **14/14 passed** (including expanded `phase8_ble_monitoring.test.js`).
+- **Dependency Audit:** `npm audit --omit=dev` → **0 vulnerabilities**.
+- **Physical BLE Hardware Testing:** **NOT VERIFIED**. **PostgreSQL Runtime Testing:** **PENDING / BLOCKED**.
