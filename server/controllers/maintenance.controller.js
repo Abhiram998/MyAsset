@@ -59,10 +59,10 @@ class MaintenanceController {
                 status: req.query.status,
                 asset_id: req.query.asset_id ? Number(req.query.asset_id) : undefined
             };
-            const requests = await maintenanceRepository.getRequests(req.user, filters);
+            const requests = await maintenanceService.listRequests(req.user, filters);
             res.json(requests);
         } catch (error) {
-            res.status(500).json({ error: error.message });
+            res.status(error.status || 500).json({ error: error.status ? error.message : 'Failed to load maintenance requests' });
         }
     }
 

@@ -49,3 +49,15 @@
 - Re-verified **12/12 SQLite test suites**, `npm audit --omit=dev` (**0 vulnerabilities**), and **5-role Chromium browser verification** (**0 console/CSP/HTTP errors**).
 - Note on UI coverage: `/pages/transfers.html` supports full end-to-end transfer request/approve/dispatch/receive/dispute/cancel UI; advanced maintenance workflows (formal safety-clearance inspection, parts/cost entry, recurring interval config) are API-complete while `/pages/maintenance.html` provides the legacy schedules/requests view.
 - PostgreSQL runtime validation (`migrations_pg/001`–`008`, `postgres.test.js`) remains **PENDING / BLOCKED** (Docker, Podman, `psql`, and `postgres` are not installed locally).
+
+## Phase 6.5 — Maintenance UI Completion (Implemented Locally on `v2-dev`)
+- Upgraded `client/pages/maintenance.html` and `client/js/pages/maintenance.js` (100% CSP-strict, zero inline handlers) with:
+  - Maintenance Requests & Safety Clearance table + status filter + summary KPIs (`unsafe_assets`, `open_requests`, `inspection_pending`, recorded costs).
+  - `+ Report Fault / Hazard` modal (`severity`, `priority`, `is_safety_hazard` immediate `UNSAFE` lock).
+  - `Manage / Inspect` drawer: Ops/Admin **Approve & Assign**, Maintenance Staff **Diagnosis / Progress / Labor & External Costs / Duration**, **Parts Consumed** line items, and **Formal Safety Inspection & Clearance** checklist + immutable attempt history.
+  - Recurring preventive schedule drawer controls (`is_recurring`, `interval_days`, `timezone`, `restrict_on_overdue`) and `OVERDUE` / interval badges.
+- Granted `SITE / CREW SUPERVISOR` access to `maintenance.html` in `client/js/shell.js`.
+- Fixed two end-to-end bugs caught in Chromium:
+  1. Allowed independent `MAINTENANCE STAFF` inspectors to see safety-hazard requests awaiting inspection (`REPAIR_COMPLETED`/`INSPECTION_PENDING`) in `maintenance.repository.js` without allowing edits to another technician's repair.
+  2. Wired `GET /api/v1/maintenance/requests` in `maintenance.controller.js` to `maintenanceService.listRequests` so `total_cost` and `canonical_status` enrich the requests table.
+- Removed the advanced-maintenance-UI backlog item; PostgreSQL runtime validation and cloud object storage remain unresolved pending approval/environment.

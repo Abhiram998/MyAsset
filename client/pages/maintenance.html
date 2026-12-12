@@ -269,9 +269,14 @@
           <p style="font-size: 13.5px; color: var(--text-secondary); margin-top: 2px;">Keep your assets healthy, reliable and ready for use.</p>
         </div>
 
-        <button type="button" class="pill-btn pill-btn-emerald" data-open-schedule>
-          <span>+ Schedule Maintenance</span>
-        </button>
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+          <button type="button" class="pill-btn pill-btn-light" id="openNewMaintReqBtn">
+            <span>+ Report Fault / Hazard</span>
+          </button>
+          <button type="button" class="pill-btn pill-btn-emerald" data-open-schedule>
+            <span>+ Schedule Maintenance</span>
+          </button>
+        </div>
       </div>
 
       <!-- COMPACT KPI SUMMARY CARDS -->
@@ -310,6 +315,46 @@
           </div>
           <div style="font-family: 'Outfit', sans-serif; font-size: 30px; font-weight: 800; color: var(--text-primary); margin-top: 4px; line-height: 1;" id="kpiInMaintenance">0</div>
           <span class="pill-badge pill-ok" style="margin-top: 6px;">Active In Workshop</span>
+        </div>
+      </section>
+
+      <!-- PHASE 6.5: MAINTENANCE REQUESTS & SAFETY CLEARANCE WORKFLOW -->
+      <section class="neu-table-card" style="padding: 18px;" id="maintRequestsSection">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+          <div>
+            <h2 style="font-size:18px; font-family:'Outfit',sans-serif; margin:0;">Maintenance Requests &amp; Safety Clearance</h2>
+            <p style="font-size:12px; color:var(--text-secondary); margin:2px 0 0;">
+              Unsafe assets: <strong id="sumUnsafeAssets">0</strong> · Open requests: <strong id="sumOpenReqs">0</strong> · Awaiting inspection: <strong id="sumInspPending">0</strong> · Recorded cost: <strong id="sumTotalCost">—</strong>
+            </p>
+          </div>
+          <select class="filter-select" id="reqStatusFilter" aria-label="Filter maintenance requests by status">
+            <option value="">All Statuses</option>
+            <option value="OPEN">Reported / Open</option>
+            <option value="APPROVED">Approved</option>
+            <option value="ASSIGNED">Assigned</option>
+            <option value="IN_PROGRESS">In Progress</option>
+            <option value="REPAIR_COMPLETED">Repair Completed</option>
+            <option value="CLEARED">Cleared</option>
+            <option value="CLOSED">Closed</option>
+            <option value="ON_HOLD">On Hold</option>
+          </select>
+        </div>
+        <div style="overflow-x:auto;">
+          <table class="maint-table">
+            <thead>
+              <tr>
+                <th>Asset</th>
+                <th>Issue / Severity</th>
+                <th>Status</th>
+                <th>Assignee</th>
+                <th>Total Cost</th>
+                <th style="text-align:center;">Action</th>
+              </tr>
+            </thead>
+            <tbody id="maintRequestsTableBody">
+              <tr><td colspan="6" style="text-align:center; padding:20px; color:var(--text-secondary);">Loading maintenance requests...</td></tr>
+            </tbody>
+          </table>
         </div>
       </section>
 
@@ -493,6 +538,33 @@
             </div>
           </div>
 
+          <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px;">
+            <div>
+              <label style="font-size: 12px; font-weight: 600; color: var(--text-secondary);">Recurring?</label>
+              <select class="filter-select" id="maintIsRecurring" style="width: 100%; margin-top: 4px;">
+                <option value="0">One-time</option>
+                <option value="1">Recurring</option>
+              </select>
+            </div>
+            <div>
+              <label style="font-size: 12px; font-weight: 600; color: var(--text-secondary);">Interval (days)</label>
+              <div class="neu-inset" style="padding: 10px 12px; margin-top: 4px;">
+                <input type="number" id="maintIntervalDays" min="1" placeholder="e.g. 30" style="border:none; background:transparent; outline:none; width:100%;">
+              </div>
+            </div>
+            <div>
+              <label style="font-size: 12px; font-weight: 600; color: var(--text-secondary);">Timezone</label>
+              <div class="neu-inset" style="padding: 10px 12px; margin-top: 4px;">
+                <input type="text" id="maintTimezone" value="UTC" style="border:none; background:transparent; outline:none; width:100%;">
+              </div>
+            </div>
+          </div>
+
+          <label style="display:flex; align-items:center; gap:8px; font-size:12px; font-weight:600; color:var(--text-secondary);">
+            <input type="checkbox" id="maintRestrictOnOverdue">
+            Restrict asset on overdue service (policy flag)
+          </label>
+
           <div>
             <label style="font-size: 12px; font-weight: 600; color: var(--text-secondary);">Technician Instructions / Notes</label>
             <div class="neu-inset" style="padding: 10px 16px; margin-top: 4px; border-radius: 12px;">
@@ -510,6 +582,126 @@
           </div>
         </div>
       </form>
+    </div>
+  </div>
+</div>
+
+<!-- PHASE 6.5: REPORT FAULT / SAFETY HAZARD MODAL -->
+<div class="drawer-overlay" id="newMaintReqModal">
+  <div class="drawer-content" style="max-width:480px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+      <h2 style="font-size:19px; font-family:'Outfit',sans-serif; margin:0;">Report Equipment Fault</h2>
+      <button type="button" id="closeNewMaintReqBtn" style="border:none; background:none; font-size:20px; cursor:pointer;">✕</button>
+    </div>
+    <form id="newMaintReqForm" style="display:flex; flex-direction:column; gap:12px;">
+      <div>
+        <label style="font-size:12px; font-weight:600; color:var(--text-secondary);">Asset *</label>
+        <select class="filter-select" id="reqAssetSelect" style="width:100%; margin-top:4px;" required></select>
+      </div>
+      <div>
+        <label style="font-size:12px; font-weight:600; color:var(--text-secondary);">Fault Description *</label>
+        <textarea id="reqDescInput" class="neu-inset" rows="3" required placeholder="Describe the fault or safety concern..." style="width:100%; margin-top:4px; padding:10px; border-radius:10px; border:none;"></textarea>
+      </div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+        <div>
+          <label style="font-size:12px; font-weight:600; color:var(--text-secondary);">Priority</label>
+          <select class="filter-select" id="reqPrioritySelect" style="width:100%; margin-top:4px;">
+            <option value="LOW">LOW</option>
+            <option value="MEDIUM" selected>MEDIUM</option>
+            <option value="HIGH">HIGH</option>
+            <option value="CRITICAL">CRITICAL</option>
+          </select>
+        </div>
+        <div>
+          <label style="font-size:12px; font-weight:600; color:var(--text-secondary);">Severity</label>
+          <select class="filter-select" id="reqSeveritySelect" style="width:100%; margin-top:4px;">
+            <option value="LOW">LOW</option>
+            <option value="MEDIUM" selected>MEDIUM</option>
+            <option value="HIGH">HIGH</option>
+            <option value="CRITICAL">CRITICAL (Locks UNSAFE)</option>
+          </select>
+        </div>
+      </div>
+      <label style="display:flex; align-items:center; gap:8px; font-size:12.5px; font-weight:600; color:#991B1B;">
+        <input type="checkbox" id="reqHazardCheck">
+        Immediate safety hazard (lock asset UNSAFE until formal clearance)
+      </label>
+      <div style="display:flex; gap:8px; margin-top:8px;">
+        <button type="submit" class="pill-btn pill-btn-emerald" style="flex:1; justify-content:center;">Submit Fault Report</button>
+        <button type="button" class="pill-btn pill-btn-light" id="cancelNewMaintReqBtn">Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- PHASE 6.5: MANAGE REQUEST, PARTS, COSTS & FORMAL SAFETY CLEARANCE MODAL -->
+<div class="drawer-overlay" id="maintRequestModal">
+  <div class="drawer-content" style="max-width:640px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+      <h2 style="font-size:19px; font-family:'Outfit',sans-serif; margin:0;" id="mrModalTitle">Maintenance Request</h2>
+      <button type="button" id="closeMrModalBtn" style="border:none; background:none; font-size:20px; cursor:pointer;">✕</button>
+    </div>
+    <div id="mrModalSummary" style="font-size:13px; padding:12px; background:rgba(0,0,0,0.03); border-radius:10px; margin-bottom:14px;"></div>
+
+    <div id="mrApproveSection" style="border:1px solid rgba(0,0,0,0.08); border-radius:10px; padding:12px; margin-bottom:12px; display:none;">
+      <h3 style="font-size:14px; margin:0 0 8px;">Approve &amp; Assign Technician</h3>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <select class="filter-select" id="mrAssignSelect" style="flex:1; min-width:180px;"></select>
+        <button type="button" class="pill-btn pill-btn-emerald" id="mrApproveAssignBtn">Approve &amp; Assign</button>
+      </div>
+    </div>
+
+    <div id="mrProgressSection" style="border:1px solid rgba(0,0,0,0.08); border-radius:10px; padding:12px; margin-bottom:12px; display:none;">
+      <h3 style="font-size:14px; margin:0 0 8px;">Repair Diagnosis, Progress &amp; Costs</h3>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:8px;">
+        <select class="filter-select" id="mrStatusSelect">
+          <option value="IN_PROGRESS">IN_PROGRESS</option>
+          <option value="REPAIR_COMPLETED">REPAIR_COMPLETED</option>
+          <option value="ON_HOLD">ON_HOLD</option>
+          <option value="CLOSED">CLOSED</option>
+          <option value="CANCELLED">CANCELLED</option>
+        </select>
+        <input type="number" id="mrDurationInput" class="neu-inset" min="0" placeholder="Duration (mins)" style="padding:8px 10px; border:none;">
+      </div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:8px;">
+        <input type="number" id="mrLaborInput" class="neu-inset" min="0" step="0.01" placeholder="Labor cost" style="padding:8px 10px; border:none;">
+        <input type="number" id="mrExternalInput" class="neu-inset" min="0" step="0.01" placeholder="External service cost" style="padding:8px 10px; border:none;">
+      </div>
+      <input type="text" id="mrDiagnosisInput" class="neu-inset" placeholder="Diagnosis notes" style="width:100%; padding:8px 10px; border:none; margin-bottom:8px;">
+      <input type="text" id="mrRepairSummaryInput" class="neu-inset" placeholder="Repair summary / reason (for hold/cancel)" style="width:100%; padding:8px 10px; border:none; margin-bottom:8px;">
+      <button type="button" class="pill-btn pill-btn-emerald" id="mrSaveProgressBtn">Save Repair Update</button>
+    </div>
+
+    <div id="mrPartsSection" style="border:1px solid rgba(0,0,0,0.08); border-radius:10px; padding:12px; margin-bottom:12px;">
+      <h3 style="font-size:14px; margin:0 0 8px;">Parts Consumed</h3>
+      <div id="mrPartsList" style="font-size:12.5px; margin-bottom:8px;"></div>
+      <div id="mrAddPartRow" style="display:flex; gap:6px; flex-wrap:wrap;">
+        <input type="text" id="mrPartName" class="neu-inset" placeholder="Part name" style="flex:2; min-width:120px; padding:6px 10px; border:none;">
+        <input type="number" id="mrPartQty" class="neu-inset" min="0.01" step="0.01" placeholder="Qty" style="width:70px; padding:6px 10px; border:none;">
+        <input type="number" id="mrPartUnitCost" class="neu-inset" min="0" step="0.01" placeholder="Unit $" style="width:85px; padding:6px 10px; border:none;">
+        <button type="button" class="pill-btn pill-btn-light" id="mrAddPartBtn">+ Add Part</button>
+      </div>
+    </div>
+
+    <div id="mrInspectSection" style="border:1px solid rgba(153,27,27,0.2); border-radius:10px; padding:12px; background:rgba(254,226,226,0.25);">
+      <h3 style="font-size:14px; margin:0 0 8px; color:#991B1B;">Formal Safety Inspection &amp; Clearance</h3>
+      <div id="mrInspHistory" style="font-size:12px; margin-bottom:10px;"></div>
+      <div id="mrInspFormWrap">
+        <div style="display:flex; gap:14px; flex-wrap:wrap; margin-bottom:8px; font-size:12.5px;">
+          <label><input type="checkbox" id="mrFuncTestCheck"> Functional test passed</label>
+          <label><input type="checkbox" id="mrSafetyTestCheck"> Safety test passed</label>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+          <select class="filter-select" id="mrInspDecision">
+            <option value="CLEARED">CLEARED (Unlock Asset)</option>
+            <option value="FAILED">FAILED (Return to In Progress)</option>
+            <option value="PASSED">PASSED</option>
+            <option value="REJECTED">REJECTED</option>
+          </select>
+          <input type="text" id="mrInspNotes" class="neu-inset" placeholder="Required inspection notes / reason" style="flex:1; min-width:180px; padding:8px 10px; border:none;">
+        </div>
+        <button type="button" class="pill-btn pill-btn-emerald" id="mrSubmitInspBtn">Record Inspection Decision</button>
+      </div>
     </div>
   </div>
 </div>

@@ -104,7 +104,8 @@ class MaintenanceRepository {
             query += ` AND (mr.reporter_id = ? OR a.id IN (SELECT asset_id FROM assignments WHERE employee_id = ? AND returned_at IS NULL))`;
             params.push(user.employee_id, user.employee_id);
         } else if (user.role_name === 'MAINTENANCE STAFF') {
-            query += ` AND (mr.assigned_staff_id = ? OR mr.assigned_staff_id IS NULL)`;
+            // Technicians see their assigned jobs, unassigned jobs, AND safety-hazard jobs awaiting independent inspection
+            query += ` AND (mr.assigned_staff_id = ? OR mr.assigned_staff_id IS NULL OR (mr.is_safety_hazard = 1 AND mr.status IN ('REPAIR_COMPLETED', 'INSPECTION_PENDING')))`;
             params.push(user.employee_id);
         }
 

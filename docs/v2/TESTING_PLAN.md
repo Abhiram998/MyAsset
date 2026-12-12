@@ -115,3 +115,8 @@ Every Phase 1 change requires automated positive and negative tests covering:
 - **Dependency Audit:** `npm audit --omit=dev` reported **0 vulnerabilities**.
 - **PostgreSQL Static Dialect Check:** `008_phase6_maintenance_transfers.sql` uses PostgreSQL-native `SERIAL`, `TIMESTAMPTZ`, `NUMERIC(12,2)`, and `BOOLEAN DEFAULT FALSE` (zero SQLite-only keywords). Runtime execution remains **PENDING / BLOCKED** until local Docker/PostgreSQL 16 is approved/installed.
 - **Browser Check (Chromium, 5 Roles):** Supervisor requested `TRF-0001` to `Main Plant — Zone South`, Ops approved → dispatched → received (`COMPLETED`), Maintenance Staff loaded `/pages/maintenance.html`, Field Worker loaded `/pages/field.html` (`390x844`), Admin verified oversight on `/pages/transfers.html` — `0` console errors, `0` CSP violations, `0` unexpected HTTP errors.
+
+### Phase 6.5 Maintenance UI Verification Run
+- **End-to-End Chromium (6 Accounts / 5 Roles):** Passed full hazardous-fault lifecycle (`p65sup` report hazard → `p65ops` approve/assign + 30d recurring schedule → `p65maint1` diagnosis/labor `$100`/external `$25`/part `Seal Ring 2×$15 = $30` (`USD 155.00`) → `REPAIR_COMPLETED` lock preserved → `p65maint1` self-clear blocked `403` → `p65maint2` `FAILED` inspection returns `IN_PROGRESS` → `p65maint1` rework → `p65maint2` `CLEARED` unlocks `SERVICEABLE` → `p65fw` mobile `390x844` → `p65admin` oversight). `0` console errors, `0` CSP violations, `0` unexpected HTTP errors.
+- **SQLite Suites:** Re-run after final backend fixes (`12/12` expected green).
+- **PostgreSQL Runtime Validation:** Still **PENDING / BLOCKED** (Docker/Podman/`psql` not installed locally).
