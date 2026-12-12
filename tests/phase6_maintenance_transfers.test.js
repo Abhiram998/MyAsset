@@ -389,6 +389,40 @@ async function run() {
             method: 'POST', headers: mutHeaders(ops1), body: JSON.stringify({ condition_at_departure: 'SERVICEABLE' })
         })).status, 409);
 
+        // Cross-org isolation on safety-hazard requests & independent inspector view
+        const orgBMaint = await createUser(orgB, 'p6maint@orgb.local', 'MAINTENANCE STAFF', 'Maint', 'OrgB');
+        assert.strictEqual((await (await fetch(`${API}/maintenance/requests`, { headers: getHeaders(orgBMaint) })).json()).length, 0);
+        assert.strictEqual((await fetch(`${API}/maintenance/requests/${concReq.id}`, { headers: getHeaders(orgBMaint) })).status, 404);
+        assert.strictEqual((await fetch(`${API}/maintenance/requests/${concReq.id}/inspect`, {
+            method: 'POST', headers: mutHeaders(orgBMaint),
+            body: JSON.stringify({ decision: 'CLEARED', functional_test_passed: true, safety_test_passed: true, notes: 'Cross-org attempt' })
+        })).status, 404);
+
+        // Independent inspector (maint2) cannot add parts to maint1's assigned request (403)
+        const isoReq = await (await fetch(`${API}/maintenance/requests`, {
+            method: 'POST', headers: mutHeaders(ops1),
+            body: JSON.stringify({ asset_id: concAsset.id, description: 'Guard alignment check', severity: 'CRITICAL', is_safety_hazard: true })
+        })).json();
+        await fetch(`${API}/maintenance/requests/${isoReq.id}/approve`, {
+            method: 'POST', headers: mutHeaders(ops1), body: JSON.stringify({ assigned_staff_id: maint1.user.employee_id })
+        });
+        await fetch(`${API}/maintenance/requests/${isoReq.id}/progress`, {
+            method: 'PATCH', headers: mutHeaders(maint1), body: JSON.stringify({ status: 'IN_PROGRESS' })
+        });
+        await fetch(`${API}/maintenance/requests/${isoReq.id}/progress`, {
+            method: 'PATCH', headers: mutHeaders(maint1), body: JSON.stringify({ status: 'REPAIR_COMPLETED' })
+        });
+        // maint2 sees isoReq awaiting inspection, cannot add parts (403), cannot edit progress (403)
+        const maint2List = await (await fetch(`${API}/maintenance/requests`, { headers: getHeaders(maint2) })).json();
+        assert.ok(maint2List.some(r => r.id === isoReq.id));
+        assert.strictEqual((await fetch(`${API}/maintenance/requests/${isoReq.id}/parts`, {
+            method: 'POST', headers: mutHeaders(maint2),
+            body: JSON.stringify({ part_name: 'Unauthorized Bolt', quantity: 1, unit_cost: 50, currency_code: 'USD' })
+        })).status, 403);
+        assert.strictEqual((await fetch(`${API}/maintenance/requests/${isoReq.id}/progress`, {
+            method: 'PATCH', headers: mutHeaders(maint2), body: JSON.stringify({ status: 'IN_PROGRESS' })
+        })).status, 403);
+
         console.log('ALL PHASE 6 MAINTENANCE, SAFETY CLEARANCE & TRANSFERS TESTS PASSED!');
     } finally {
         server.close();

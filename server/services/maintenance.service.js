@@ -412,6 +412,11 @@ class MaintenanceService {
             err.status = 404;
             throw err;
         }
+        if (actor.role_name === 'MAINTENANCE STAFF' && reqRow.assigned_staff_id && Number(reqRow.assigned_staff_id) !== Number(actor.employee_id)) {
+            const err = new Error('You can only add parts to maintenance jobs assigned to you');
+            err.status = 403;
+            throw err;
+        }
         const partName = String(payload.part_name || '').trim();
         const qty = Number(payload.quantity);
         const unitCost = Number(payload.unit_cost || 0);
