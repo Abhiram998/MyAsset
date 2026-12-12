@@ -132,11 +132,15 @@ class LocalEvidenceStorageProvider {
 }
 
 function isBlockedSsrfHost(hostname, allowLoopbackDev = false) {
-    const h = String(hostname || '').toLowerCase();
+    const h = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
     if (!h) return true;
-    if (h === '169.254.169.254' || h === 'metadata.google.internal' || h.endsWith('.internal')) return true;
+    if (h === '169.254.169.254' || h === '0.0.0.0' || h === 'metadata.google.internal' || h.endsWith('.internal')) return true;
+    // RFC1918, link-local, CGNAT, loopback IPv4
     if (/^10\./.test(h) || /^192\.168\./.test(h) || /^172\.(1[6-9]|2\d|3[0-1])\./.test(h)) return true;
-    const isLoopback = h === 'localhost' || h === '127.0.0.1' || h === '::1' || h === '[::1]';
+    if (/^169\.254\./.test(h) || /^100\.(6[4-9]|[7-9]\d|1[0-1]\d|12[0-7])\./.test(h)) return true;
+    // IPv6 ULA (fc00::/7), link-local (fe80::/10), and IPv4-mapped IPv6 (::ffff:...)
+    if (/^(fc|fd|fe[89ab])/i.test(h) || /^::ffff:/i.test(h)) return true;
+    const isLoopback = h === 'localhost' || h === '127.0.0.1' || /^127\./.test(h) || h === '::1';
     if (isLoopback && !allowLoopbackDev) return true;
     return false;
 }
@@ -148,6 +152,16 @@ function validateS3Endpoint(endpoint, isProduction = process.env.NODE_ENV === 'p
     } catch (_) {
         const err = new Error('Invalid S3 storage endpoint URL');
         err.status = 500;
+        throw err;
+    }
+    if (parsed.username || parsed.password) {
+        const err = new Error('S3 storage endpoint must not contain embedded userinfo credentials');
+        err.status = 400;
+        throw err;
+    }
+    if (parsed.search || parsed.hash) {
+        const err = new Error('S3 storage endpoint must not contain query parameters or fragments');
+        err.status = 400;
         throw err;
     }
     if (isProduction && parsed.protocol !== 'https:') {
@@ -272,7 +286,13 @@ class S3CompatibleStorageProvider {
         });
         let res;
         try {
-            res = await this.fetchImpl(url, { method: 'PUT', headers, body: buffer });
+            res = await this.fetchImpl(url, {
+                method: 'PUT',
+                headers,
+                body: buffer,
+                redirect: 'error',
+                signal: AbortSignal.timeout(15000)
+            });
         } catch (_) {
             const err = new Error('Evidence storage upload failed');
             err.status = 502;
@@ -297,7 +317,12 @@ class S3CompatibleStorageProvider {
         const { url, headers } = this._buildSignedRequest({ method: 'GET', storageKey: key });
         let res;
         try {
-            res = await this.fetchImpl(url, { method: 'GET', headers });
+            res = await this.fetchImpl(url, {
+                method: 'GET',
+                headers,
+                redirect: 'error',
+                signal: AbortSignal.timeout(15000)
+            });
         } catch (_) {
             const err = new Error('Evidence storage retrieval failed');
             err.status = 502;
@@ -327,7 +352,12 @@ class S3CompatibleStorageProvider {
         const { url, headers } = this._buildSignedRequest({ method: 'DELETE', storageKey: key });
         let res;
         try {
-            res = await this.fetchImpl(url, { method: 'DELETE', headers });
+            res = await this.fetchImpl(url, {
+                method: 'DELETE',
+                headers,
+                redirect: 'error',
+                signal: AbortSignal.timeout(15000)
+            });
         } catch (_) {
             return false;
         }

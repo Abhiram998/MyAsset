@@ -18,12 +18,19 @@ async function run() {
     assert.throws(() => validateS3Endpoint('https://192.168.1.1', true), /Disallowed/);
     assert.throws(() => validateS3Endpoint('https://127.0.0.1:9000', true), /Disallowed/);
     assert.throws(() => validateS3Endpoint('https://metadata.google.internal', true), /Disallowed/);
+    assert.throws(() => validateS3Endpoint('https://user:pass@acct.r2.cloudflarestorage.com', true), /userinfo/);
+    assert.throws(() => validateS3Endpoint('https://acct.r2.cloudflarestorage.com?x=1', true), /query/);
+    assert.throws(() => validateS3Endpoint('https://[fd00::1]', true), /Disallowed/);
+    assert.throws(() => validateS3Endpoint('https://[fe80::1]', true), /Disallowed/);
+    assert.throws(() => validateS3Endpoint('https://[::ffff:127.0.0.1]', true), /Disallowed/);
+    assert.throws(() => validateS3Endpoint('https://100.64.0.1', true), /Disallowed/);
     assert.strictEqual(validateS3Endpoint('https://acct123.r2.cloudflarestorage.com', true).hostname, 'acct123.r2.cloudflarestorage.com');
 
     // 2. Mock S3/R2 bucket with SigV4 header verification
     const objects = new Map();
     const seenAuth = [];
     const mockFetch = async (url, opts) => {
+        assert.strictEqual(opts.redirect, 'error', 'S3 fetch must disable redirects to prevent SSRF!');
         seenAuth.push(opts.headers.Authorization);
         const key = url.replace(/^https:\/\/acct123\.r2\.cloudflarestorage\.com\/myasset-private\//, '');
         if (opts.method === 'PUT') {

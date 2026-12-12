@@ -25,7 +25,8 @@
 
 - Vercel **Hobby** enforces a **4.5 MB** serverless function request/response body limit (Pro+ supports 20 MiB beta with 4 GB memory).
 - Because MyAsset's current evidence upload endpoint sends base64 JSON, a raw 5 MB file expands to ~6.7 MB and would hit `413 FUNCTION_PAYLOAD_TOO_LARGE` on Vercel Hobby.
-- **Recommendation for pilot:** Cap uploads at **3 MB** on Vercel Hobby OR switch to presigned direct-to-R2 uploads (or deploy on a persistent Node 24 container host).
+- **Finding:** `server/server.js` enforces a global `express.json({ limit: '1mb' })` parser, which safely caps current base64 evidence uploads at **~750 KB raw** (well below Vercel Hobby's 4.5 MB limit). Raising the limit selectively on the evidence upload route (up to **3 MB raw** on Vercel Hobby) or adopting presigned direct-to-R2 uploads should be decided in Phase 11B.
+- **Hardening added in final review:** `validateS3Endpoint` now rejects embedded userinfo, query/fragment strings, `0.0.0.0`, CGNAT `100.64.0.0/10`, IPv6 ULA (`fc00::/7`), link-local (`fe80::/10`), and IPv4-mapped IPv6 (`::ffff:*`). All `S3CompatibleStorageProvider` requests set `redirect: 'error'` and `AbortSignal.timeout(15000)`.
 
 ---
 
