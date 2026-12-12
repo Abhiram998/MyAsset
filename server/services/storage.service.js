@@ -131,8 +131,34 @@ class LocalEvidenceStorageProvider {
     }
 }
 
+class UnconfiguredRemoteStorageProvider {
+    constructor(reason = 'LIVE_STORAGE_NOT_CONFIGURED') {
+        this.name = 'UNCONFIGURED';
+        this.reason = reason;
+    }
+
+    _fail() {
+        const err = new Error('Private production evidence storage is not configured (LIVE_STORAGE_NOT_CONFIGURED)');
+        err.status = 503;
+        err.code = this.reason;
+        throw err;
+    }
+
+    async putObject() { return this._fail(); }
+    async getObject() { return this._fail(); }
+    async deleteObject() { return this._fail(); }
+}
+
 function getStorageProvider() {
-    // Production Vercel Blob adapter would be selected when STORAGE_PROVIDER=vercel_blob and BLOB_READ_WRITE_TOKEN is configured.
+    const requested = String(process.env.STORAGE_PROVIDER || process.env.EVIDENCE_STORAGE_PROVIDER || '').trim().toLowerCase();
+    if (requested === 'local') {
+        return new LocalEvidenceStorageProvider();
+    }
+    if (process.env.NODE_ENV === 'production') {
+        // Never silently persist production serverless evidence to ephemeral local disk.
+        // Future S3/R2/Vercel Blob private adapters plug in here when live credentials are approved.
+        return new UnconfiguredRemoteStorageProvider('LIVE_STORAGE_NOT_CONFIGURED');
+    }
     return new LocalEvidenceStorageProvider();
 }
 
@@ -141,5 +167,6 @@ module.exports = {
     ALLOWED_MIME_TYPES,
     validateUpload,
     LocalEvidenceStorageProvider,
+    UnconfiguredRemoteStorageProvider,
     getStorageProvider
 };

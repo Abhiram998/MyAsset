@@ -116,3 +116,13 @@
 - Fixed **3 real PG defects**: `P10B-00` (`buildPgSslConfig` strict URL loopback check + `rejectUnauthorized: true` default for remote TLS), `P10B-01` (`RETURNING organization_id as id` for `organization_configs`), and `P10B-02` (boolean conversion for `safety_clearance_required` & `is_safety_hazard` / `requires_safety_clearance` in `maintenance.service.js` and `database.js`).
 - Verified `tests/phase10b_postgres_validation.test.js` (**100% PASS** incl. concurrent checkout/verification and 2-process `pg_advisory_xact_lock` worker lease), **18/18 SQLite suites**, **4/4 Python tests**, and **`0` npm prod vulnerabilities**.
 - Report written to `docs/v2/PHASE_10B_POSTGRESQL_VALIDATION_REPORT.md`. Committed locally on `v2-dev` (**no push, no merge to `main`, no deploy**).
+
+
+## Phase 10C — Production Readiness & Infrastructure Validation (2026-12-12)
+- Added `/api/ready` readiness probe and safe `X-Request-Id` correlation header in `server/server.js`.
+- Added `UnconfiguredRemoteStorageProvider` fail-closed guard (`503 LIVE_STORAGE_NOT_CONFIGURED`) in `server/services/storage.service.js` so serverless production never silently writes evidence to ephemeral local disk.
+- Updated `.env.example` with sanitized Phase 10C placeholders.
+- Added `tests/phase10c_readiness.test.js` (readiness, correlation ID, malformed JSON, storage cross-org/traversal, fail-closed prod storage & TLS).
+- Rehearsed non-destructive `pg_dump -Fc` + `pg_restore --list` on PostgreSQL `16.16` (`myasset_v2_test`: exit `0`, `278,723` bytes, `660` TOC lines, `59` `TABLE public` entries).
+- Created `PHASE_10C_PRODUCTION_READINESS_REPORT.md`, `PRODUCTION_DEPLOYMENT_PLAYBOOK.md`, `BACKUP_AND_RECOVERY.md`, and `ENVIRONMENT_CONFIGURATION.md`.
+- Decision: `READY_WITH_DOCUMENTED_LIMITATIONS` (managed prod PG + live private cloud object storage + prod worker scheduler required before go-live). Committed locally on `v2-dev` (**no push, no deploy, no Phase 11**).

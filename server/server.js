@@ -18,7 +18,8 @@ try {
     throw authErr;
 }
 
-const { getDatabaseMode, runMigrations } = require('./db/database');
+const crypto = require('crypto');
+const { getDatabaseMode, runMigrations, testConnection } = require('./db/database');
 // Enforce fail-fast check: fail clearly at startup in production if PostgreSQL config is missing
 try {
     const activeDbMode = getDatabaseMode();
@@ -51,7 +52,16 @@ function ensureDatabaseReady() {
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-// Basic middleware
+// Basic middleware + safe request correlation ID
+app.use((req, res, next) => {
+    const incoming = req.headers['x-request-id'];
+    const reqId = (typeof incoming === 'string' && /^[a-zA-Z0-9._-]{8,64}$/.test(incoming))
+        ? incoming
+        : crypto.randomUUID();
+    req.requestId = reqId;
+    res.setHeader('X-Request-Id', reqId);
+    next();
+});
 app.use(express.json({ limit: '1mb' }));
 app.use(cookieParser());
 
@@ -119,9 +129,37 @@ app.use('/api/', limiter);
 // Serve static files from the client directory
 app.use(express.static(path.join(__dirname, '../client')));
 
-// Basic route to verify server is running
+// Liveness probe (fast, no DB dependency)
 app.get('/api/health', (req, res) => {
     res.json({ status: 'ok', timestamp: new Date().toISOString() });
+});
+
+// Readiness probe (verifies database connectivity without exposing internal details)
+app.get('/api/ready', async (req, res) => {
+    try {
+        const dbStatus = await testConnection();
+        const storageProvider = process.env.EVIDENCE_STORAGE_PROVIDER
+            || (process.env.NODE_ENV === 'production' ? 'LIVE_STORAGE_NOT_CONFIGURED' : 'LOCAL');
+        if (!dbStatus || !dbStatus.connected) {
+            return res.status(503).json({
+                status: 'not_ready',
+                db: 'unavailable',
+                timestamp: new Date().toISOString()
+            });
+        }
+        return res.status(200).json({
+            status: 'ready',
+            db: 'connected',
+            evidence_storage: storageProvider.toUpperCase(),
+            timestamp: new Date().toISOString()
+        });
+    } catch (_) {
+        return res.status(503).json({
+            status: 'not_ready',
+            db: 'unavailable',
+            timestamp: new Date().toISOString()
+        });
+    }
 });
 
 // OpenAPI 3.0 specification contract

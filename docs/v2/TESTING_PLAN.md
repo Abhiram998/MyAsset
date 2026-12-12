@@ -171,3 +171,8 @@ Every Phase 1 change requires automated positive and negative tests covering:
 - **Results:** PG `16.16` migrations `001`–`010` PASS (`59` tables); full V2 API integration + concurrent checkout/verification + safety clearance + transfer authz-before-state + BLE dup suppression + cross-org isolation + 2-process `pg_advisory_xact_lock` worker lease **PASS**.
 - **Legacy `tests/postgres.test.js`:** Updated for CSRF & idempotent org lookup; Steps 1–7 (auth, isolation, asset CRUD/history) PASS; deprecated V1 `/archive` route returns `404`.
 - **Regressions:** **18/18 SQLite suites PASS**, **4/4 Python tests PASS**, **`0` prod npm vulnerabilities**.
+
+
+## Phase 10C — Production Readiness & Storage Contract Validation (2026-12-12)
+- **New suite:** `tests/phase10c_readiness.test.js` — PASS (`/api/health`, `/api/ready`, `X-Request-Id` sanitization, malformed JSON `400`, `LocalEvidenceStorageProvider` cross-org/traversal blocks, `UnconfiguredRemoteStorageProvider` `503 LIVE_STORAGE_NOT_CONFIGURED`, prod TLS).
+- **Backup rehearsal:** `pg_dump -Fc` + `pg_restore --list` on PG `16.16` (`myasset_v2_test`): exit `0`, `278,723` bytes, `660` TOC lines, `59` tables verified.
