@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MyAsset — Notifications &amp; Automation</title>
+<link rel="stylesheet" href="../css/tokens.css">
+<link rel="stylesheet" href="../css/app-shell.css">
+</head>
+<body>
+<div class="app-shell">
+  <aside class="app-sidebar" id="appSidebar" aria-label="Sidebar"></aside>
+  <div class="app-main">
+    <header class="app-topbar">
+      <button type="button" class="app-icon-btn app-menu-btn" id="appMenuBtn" aria-label="Open navigation"><svg viewBox="0 0 24 24" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg></button>
+      <div class="app-topbar-actions">
+        <div class="app-user" id="appUser" hidden><span class="app-avatar" aria-hidden="true"></span><span class="app-user-name"></span></div>
+      </div>
+    </header>
+
+    <main class="app-content">
+      <div class="app-page-head">
+        <div>
+          <h1 class="app-page-title">Notifications &amp; Automation</h1>
+          <p class="app-page-subtitle">In-app notification inbox, preferences, allowlisted automation rules, background worker status, and scheduled report definitions. External email/SMS providers are NOT_CONFIGURED.</p>
+        </div>
+        <button type="button" class="app-btn primary" id="runWorkerNowBtn" style="display:none;">Run Evaluator Worker</button>
+      </div>
+
+      <section class="app-panel" style="margin-bottom:16px;">
+        <h2 style="font-size:16px; margin:0 0 10px;">Notification Inbox (<span id="unreadCountBadge">0</span> unread)</h2>
+        <div id="notifInboxList" style="display:flex; flex-direction:column; gap:8px;"><p style="color:var(--text-secondary);">Loading notifications...</p></div>
+      </section>
+
+      <section class="app-panel" style="margin-bottom:16px;" id="prefsSection">
+        <h2 style="font-size:16px; margin:0 0 10px;">Personal Notification Preferences</h2>
+        <form id="prefsForm" style="display:flex; gap:10px; flex-wrap:wrap; align-items:end;">
+          <div><label style="display:block;font-size:12px;">Min Severity</label><select id="prefMinSev" class="app-input"><option value="LOW">LOW</option><option value="MEDIUM">MEDIUM</option><option value="HIGH">HIGH</option></select></div>
+          <div><label style="display:block;font-size:12px;">Quiet Start</label><input id="prefQuietStart" type="time" class="app-input"></div>
+          <div><label style="display:block;font-size:12px;">Quiet End</label><input id="prefQuietEnd" type="time" class="app-input"></div>
+          <div><label style="display:block;font-size:12px;">Timezone</label><input id="prefTz" class="app-input" value="UTC" style="width:120px;"></div>
+          <button type="submit" class="app-btn primary">Save Preferences</button>
+        </form>
+      </section>
+
+      <section class="app-panel" style="margin-bottom:16px;" id="workerRunsSection" hidden>
+        <h2 style="font-size:16px; margin:0 0 10px;">Background Worker Run History</h2>
+        <div id="workerRunsList" style="display:flex; flex-direction:column; gap:6px; font-size:12.5px;"></div>
+      </section>
+
+      <section class="app-panel" style="margin-bottom:16px;" id="scheduledReportsSection" hidden>
+        <h2 style="font-size:16px; margin:0 0 10px;">Scheduled Reports</h2>
+        <form id="schedReportForm" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
+          <input id="srName" class="app-input" required placeholder="Report name" style="min-width:180px;">
+          <select id="srType" class="app-input">
+            <option value="ASSETS">ASSETS</option>
+            <option value="WORKFORCE">WORKFORCE</option>
+            <option value="WORK_ORDERS">WORK_ORDERS</option>
+            <option value="MAINTENANCE">MAINTENANCE</option>
+            <option value="TRANSFERS">TRANSFERS</option>
+            <option value="BLE_MONITORING">BLE_MONITORING</option>
+            <option value="AUDIT">AUDIT</option>
+          </select>
+          <select id="srCadence" class="app-input"><option value="DAILY">DAILY</option><option value="WEEKLY">WEEKLY</option><option value="MONTHLY">MONTHLY</option></select>
+          <select id="srChannel" class="app-input"><option value="IN_APP">IN_APP</option><option value="EMAIL">EMAIL (NOT_CONFIGURED)</option></select>
+          <button type="submit" class="app-btn primary">Add Schedule</button>
+        </form>
+        <div id="schedReportsList" style="display:flex; flex-direction:column; gap:6px; font-size:12.5px;"></div>
+      </section>
+    </main>
+  </div>
+</div>
+<script src="../js/core.js"></script>
+<script src="../js/shell.js"></script>
+<script src="../js/pages/notifications.js"></script>
+</body>
+</html>

@@ -99,3 +99,10 @@ All state-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) require CSRF vali
 ## Phase 8 BLE Monitoring APIs
 - **Gateway-authenticated (`Authorization: Bearer macgw_...`):** `POST /api/v1/ble/ingest/heartbeat`, `POST /api/v1/ble/ingest/observations`.
 - **User-authenticated:** `GET/POST /api/v1/ble/gateways`, `POST /api/v1/ble/gateways/:id/rotate`, `POST /api/v1/ble/gateways/:id/revoke`, `GET/POST /api/v1/ble/tags`, `POST /api/v1/ble/tags/:id/deactivate`, `GET /api/v1/ble/exceptions`, `POST /api/v1/ble/exceptions/:id/resolve`.
+
+## Phase 9 Notifications, Worker & Scheduled Report APIs
+- `GET /api/v1/notifications`, `GET /api/v1/notifications/unread-count`, `POST /api/v1/notifications/:id/read`, `POST /api/v1/notifications/:id/acknowledge`
+- `GET/PUT /api/v1/notifications/preferences`
+- `GET/POST /api/v1/notifications/rules` (Admin write, allowlisted events/roles)
+- `GET /api/v1/notifications/worker/runs`, `POST /api/v1/notifications/worker/run` (Admin/Ops Manager)
+- `GET/POST /api/v1/notifications/scheduled-reports` (Admin/Ops Manager; `EMAIL` marked `NOT_CONFIGURED`)

@@ -87,3 +87,10 @@
 - Expanded `gateway/myasset_connect/tests/test_gateway.py` to 4 unit tests covering persistence across restart, bounded eviction, credential prefix validation, network outage buffering, HTTP 503/429 retry preservation, HTTP 401 revocation halt, and HTTP 200 ack.
 - Expanded `tests/phase8_ble_monitoring.test.js` covering credential rotation invalidating old tokens (`401`), authorized transfer suppressing false `UNEXPECTED_ZONE_OBSERVATION`, stale buffered observation NOT overwriting newer `last_seen_at`/`last_rssi`, and concurrent duplicate observation ingestion (`accepted === 1`).
 - **Physical BLE hardware verification remains NOT VERIFIED.** **PostgreSQL runtime validation remains PENDING / BLOCKED.**
+
+## Phase 9 — Operational Automation, Notifications, Worker & Scheduled Reports (Implemented Locally on `v2-dev`)
+- **Migrations:** `011_phase9_notifications_automation.sql` (SQLite) & `010_phase9_notifications_automation.sql` (PostgreSQL) — `notifications` (unique `(organization_id, recipient_user_id, dedup_key)`), `notification_preferences`, `automation_rules`, `worker_job_runs`, `scheduled_reports`.
+- **Backend:** `server/services/notification.service.js`, `server/controllers/notification.controller.js`, `server/routes/notification.routes.js` mounted at `/api/v1/notifications`, and standalone worker `server/worker/evaluator-worker.js`.
+- **UI:** CSP-strict `client/pages/notifications.html`, `client/js/pages/notifications.js`, and `"Notifications"` nav entry in `client/js/shell.js` (inbox, read/ack, personal preferences, worker run history + manual run button, scheduled report definitions truthfully displaying `NOT_CONFIGURED` for `EMAIL` and `NOT_SCHEDULED` for `IN_APP`).
+- **Testing:** Python gateway tests (`4/4 OK`), SQLite suites (**15/15 passed**), `npm audit --omit=dev` (**0 vulnerabilities**).
+- **Remaining Production Blockers:** Live PostgreSQL runtime validation (`PENDING / BLOCKED`), production private cloud object storage (`NOT CONFIGURED`), background worker production deployment (`NOT DEPLOYED`), physical BLE tag testing (`NOT VERIFIED`), external email/SMS/push delivery (`NOT_CONFIGURED`).

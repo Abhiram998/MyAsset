@@ -47,3 +47,7 @@
 - `ble_tags` (`tag_identifier`, `tag_profile`, unique active identifier & asset link, `last_seen_at`, `last_gateway_id`, `last_zone_id`, `last_rssi`).
 - `ble_observations` (unique `(gateway_id, idempotency_key)`, `observed_at`, `rssi`, `signal_quality`).
 - `ble_monitoring_exceptions` (unique open `(organization_id, dedup_key)`, `UNEXPECTED_ZONE_OBSERVATION`, resolution metadata).
+
+## Phase 9 Schema Additions (`011` SQLite / `010` PostgreSQL)
+- `notifications` (unique `(organization_id, recipient_user_id, dedup_key)`, `delivery_status`, `read_at`, `acknowledged_at`, `is_mandatory`).
+- `notification_preferences`, `automation_rules` (allowlisted event types & roles), `worker_job_runs` (lease & summary history), `scheduled_reports` (truthful `NOT_CONFIGURED`/`NOT_SCHEDULED` delivery status).

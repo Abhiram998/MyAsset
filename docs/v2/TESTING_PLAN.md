@@ -145,3 +145,9 @@ Every Phase 1 change requires automated positive and negative tests covering:
 - **SQLite Suites:** **14/14 passed** (including expanded `phase8_ble_monitoring.test.js`).
 - **Dependency Audit:** `npm audit --omit=dev` → **0 vulnerabilities**.
 - **Physical BLE Hardware Testing:** **NOT VERIFIED**. **PostgreSQL Runtime Testing:** **PENDING / BLOCKED**.
+
+### Phase 9 Automation & Notifications Verification Run
+- **Python Gateway Tests:** `Ran 4 tests in 0.075s — OK`.
+- **SQLite Suites:** **15/15 passed** (`api.test.js`, `phase1_1`–`phase1_8`, `phase2_roles_delegation`, `phase3_universal_assets`, `phase4_workforce_attendance`, `phase5_work_orders_verification`, `phase6_maintenance_transfers`, `phase7_monitoring_dashboards`, `phase8_ble_monitoring`, and new `phase9_automation_notifications_reports.test.js`).
+- **Dependency Audit:** `npm audit --omit=dev` → **0 vulnerabilities**.
+- **PostgreSQL Runtime Testing:** Still **PENDING / BLOCKED**. **Physical BLE Hardware:** **NOT VERIFIED**.
