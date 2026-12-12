@@ -188,16 +188,93 @@ class NotificationService {
         return await db.get('SELECT * FROM automation_rules WHERE organization_id = ? AND rule_key = ?', [actor.organization_id, ruleKey]);
     }
 
-    async runWorkerJob(organizationId, leaseOwner = 'manual-api') {
+    async runWorkerJob(organizationId, leaseOwner = 'manual-api', options = {}) {
         const db = connect();
-        const runRes = await db.run(
-            `INSERT INTO worker_job_runs (organization_id, job_name, lease_owner, lease_expires_at, status)
-             VALUES (?, 'OPERATIONAL_EVALUATION', ?, ?, 'RUNNING')`,
-            [organizationId, leaseOwner, new Date(Date.now() + 5 * 60 * 1000).toISOString()]
-        );
-        const runId = runRes.lastInsertRowid;
+        const jobName = options.jobName || 'OPERATIONAL_EVALUATION';
+        const leaseMs = Number.isFinite(Number(options.leaseMs)) && Number(options.leaseMs) > 0
+            ? Number(options.leaseMs)
+            : 5 * 60 * 1000;
+        const maxAttempts = Number.isFinite(Number(options.maxAttempts)) && Number(options.maxAttempts) > 0
+            ? Number(options.maxAttempts)
+            : 3;
+
+        // Atomic lease acquisition (BEGIN IMMEDIATE on SQLite, advisory xact lock on PostgreSQL)
+        const acquireLease = db.transaction(async () => {
+            if (db.isPostgres) {
+                await db.run('SELECT pg_advisory_xact_lock(hashtext(?))', [`${jobName}:${organizationId}`]);
+            }
+            const nowIso = new Date().toISOString();
+            const runningRows = await db.all(
+                `SELECT id, lease_owner, lease_expires_at, attempts
+                 FROM worker_job_runs
+                 WHERE organization_id = ? AND job_name = ? AND status = 'RUNNING'
+                 ORDER BY id DESC`,
+                [organizationId, jobName]
+            );
+
+            let expiredAttempts = 0;
+            for (const row of runningRows) {
+                const expMs = row.lease_expires_at ? new Date(row.lease_expires_at).getTime() : 0;
+                if (!Number.isNaN(expMs) && expMs > Date.now()) {
+                    return {
+                        acquired: false,
+                        skipped: true,
+                        status: 'SKIPPED_LEASE_ACTIVE',
+                        job_run_id: row.id,
+                        active_lease_owner: row.lease_owner,
+                        lease_expires_at: row.lease_expires_at
+                    };
+                }
+                await db.run(
+                    `UPDATE worker_job_runs
+                     SET status = 'FAILED', error_message = 'LEASE_EXPIRED_RECOVERED', finished_at = CURRENT_TIMESTAMP
+                     WHERE id = ? AND status = 'RUNNING'`,
+                    [row.id]
+                );
+                expiredAttempts = Math.max(expiredAttempts, Number(row.attempts || 1));
+            }
+
+            const attemptNumber = expiredAttempts > 0 ? expiredAttempts + 1 : 1;
+            if (expiredAttempts > 0 && attemptNumber > maxAttempts) {
+                const failRes = await db.run(
+                    `INSERT INTO worker_job_runs (organization_id, job_name, lease_owner, lease_expires_at, status, attempts, error_message, finished_at)
+                     VALUES (?, ?, ?, ?, 'FAILED', ?, 'MAX_RETRIES_EXCEEDED', CURRENT_TIMESTAMP)`,
+                    [organizationId, jobName, leaseOwner, nowIso, attemptNumber]
+                );
+                return {
+                    acquired: false,
+                    skipped: true,
+                    status: 'MAX_RETRIES_EXCEEDED',
+                    job_run_id: failRes.lastInsertRowid,
+                    attempts: attemptNumber
+                };
+            }
+
+            const leaseExpiresAt = new Date(Date.now() + leaseMs).toISOString();
+            const runRes = await db.run(
+                `INSERT INTO worker_job_runs (organization_id, job_name, lease_owner, lease_expires_at, status, attempts)
+                 VALUES (?, ?, ?, ?, 'RUNNING', ?)`,
+                [organizationId, jobName, leaseOwner, leaseExpiresAt, attemptNumber]
+            );
+            return {
+                acquired: true,
+                runId: runRes.lastInsertRowid,
+                attemptNumber,
+                leaseExpiresAt,
+                recoveredExpiredLease: expiredAttempts > 0
+            };
+        });
+
+        const lease = await acquireLease();
+        if (!lease.acquired) {
+            return lease;
+        }
+        const runId = lease.runId;
 
         try {
+            if (typeof options._beforeComplete === 'function') {
+                await options._beforeComplete({ runId, leaseOwner });
+            }
             const evalReport = await evaluatorService.evaluateOrganization(organizationId);
 
             // Dispatch in-app notifications to active org Admins & Ops Managers from live exceptions
@@ -232,16 +309,24 @@ class NotificationService {
                 }
             }
 
-            const summary = { ...evalReport, notifications_created: notificationsCreated, exceptions_evaluated: exceptions.length };
+            const summary = {
+                ...evalReport,
+                notifications_created: notificationsCreated,
+                exceptions_evaluated: exceptions.length,
+                recovered_expired_lease: lease.recoveredExpiredLease,
+                attempts: lease.attemptNumber
+            };
             await db.run(
-                `UPDATE worker_job_runs SET status = 'COMPLETED', summary_json = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ?`,
-                [JSON.stringify(summary), runId]
+                `UPDATE worker_job_runs SET status = 'COMPLETED', summary_json = ?, finished_at = CURRENT_TIMESTAMP
+                 WHERE id = ? AND lease_owner = ? AND status = 'RUNNING'`,
+                [JSON.stringify(summary), runId, leaseOwner]
             );
-            return { job_run_id: runId, status: 'COMPLETED', summary };
+            return { job_run_id: runId, status: 'COMPLETED', attempts: lease.attemptNumber, summary };
         } catch (err) {
             await db.run(
-                `UPDATE worker_job_runs SET status = 'FAILED', error_message = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ?`,
-                [err.message, runId]
+                `UPDATE worker_job_runs SET status = 'FAILED', error_message = ?, finished_at = CURRENT_TIMESTAMP
+                 WHERE id = ? AND lease_owner = ? AND status = 'RUNNING'`,
+                [err.message, runId, leaseOwner]
             );
             throw err;
         }

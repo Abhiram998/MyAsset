@@ -244,17 +244,7 @@ class TransferService {
                 err.status = 404;
                 throw err;
             }
-            const check = validateTransferTransition(tr.status, 'IN_TRANSIT');
-            if (!check.valid) {
-                const err = new Error(check.error);
-                err.status = check.status || 409;
-                throw err;
-            }
-            if (tr.expected_arrival_at && new Date(tr.expected_arrival_at) < new Date()) {
-                const err = new Error('Transfer authorization window has expired; request a new approval');
-                err.status = 409;
-                throw err;
-            }
+            // Check authorization BEFORE workflow state so unauthorized actors receive 403 without leaking state
             if (actor.role_name === 'SITE / CREW SUPERVISOR') {
                 const zones = await responsibilityService.getEffectiveZonesForUser(actor);
                 if (!tr.source_zone_id || !zones.includes(Number(tr.source_zone_id))) {
@@ -265,6 +255,21 @@ class TransferService {
             } else if (actor.role_name === 'FIELD WORKER' && Number(tr.source_custodian_id) !== Number(actor.employee_id)) {
                 const err = new Error('Only the current custodian or authorized manager can dispatch this transfer');
                 err.status = 403;
+                throw err;
+            } else if (actor.role_name === 'MAINTENANCE STAFF') {
+                const err = new Error('Maintenance staff cannot dispatch transfers');
+                err.status = 403;
+                throw err;
+            }
+            const check = validateTransferTransition(tr.status, 'IN_TRANSIT');
+            if (!check.valid) {
+                const err = new Error(check.error);
+                err.status = check.status || 409;
+                throw err;
+            }
+            if (tr.expected_arrival_at && new Date(tr.expected_arrival_at) < new Date()) {
+                const err = new Error('Transfer authorization window has expired; request a new approval');
+                err.status = 409;
                 throw err;
             }
             const asset = await assertAssetInOrg(db, tr.asset_id, actor.organization_id);
@@ -319,12 +324,7 @@ class TransferService {
                 err.status = 404;
                 throw err;
             }
-            const check = validateTransferTransition(tr.status, targetStatus, { reason: notes || 'Arrival discrepancy reported' });
-            if (!check.valid) {
-                const err = new Error(check.error);
-                err.status = check.status || 409;
-                throw err;
-            }
+            // Check authorization BEFORE workflow state so unauthorized actors receive 403 without leaking state
             if (actor.role_name === 'SITE / CREW SUPERVISOR') {
                 const zones = await responsibilityService.getEffectiveZonesForUser(actor);
                 if (!tr.destination_zone_id || !zones.includes(Number(tr.destination_zone_id))) {
@@ -335,6 +335,16 @@ class TransferService {
             } else if (actor.role_name === 'FIELD WORKER' && Number(tr.destination_custodian_id) !== Number(actor.employee_id)) {
                 const err = new Error('Only the designated destination custodian or authorized manager can confirm receipt');
                 err.status = 403;
+                throw err;
+            } else if (actor.role_name === 'MAINTENANCE STAFF') {
+                const err = new Error('Maintenance staff cannot confirm transfer receipt');
+                err.status = 403;
+                throw err;
+            }
+            const check = validateTransferTransition(tr.status, targetStatus, { reason: notes || 'Arrival discrepancy reported' });
+            if (!check.valid) {
+                const err = new Error(check.error);
+                err.status = check.status || 409;
                 throw err;
             }
             const lock = await db.run(
