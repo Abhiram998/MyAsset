@@ -10,7 +10,7 @@ const http = require('http');
 require('dotenv').config({ path: path.join(__dirname, '../.env') });
 
 const { Pool } = require('pg');
-const { runPgMigrations, isPostgresConfigured, testConnection } = require('../server/db/postgres');
+const { runPgMigrations, isPostgresConfigured, testConnection, buildPgSslConfig } = require('../server/db/postgres');
 const { connect, adaptSqlForPostgres } = require('../server/db/database');
 
 const connectionString = process.env.POSTGRES_URL || process.env.DATABASE_URL;
@@ -63,8 +63,9 @@ async function runPostgresTestSuite() {
 
     const pool = new Pool({
         connectionString,
-        ssl: connectionString.includes('localhost') ? false : { rejectUnauthorized: false }
+        ssl: buildPgSslConfig(connectionString)
     });
+    let server;
 
     try {
         // 2. Schema Table Verification
@@ -104,25 +105,43 @@ async function runPostgresTestSuite() {
         // 3. Start Test Express Server against PostgreSQL
         console.log('\n--- Step 3: Initializing Application Server in PostgreSQL Mode ---');
         const app = require('../server/server');
-        const server = http.createServer(app);
+        server = http.createServer(app);
         await new Promise(resolve => server.listen(0, resolve));
         const port = server.address().port;
         const baseUrl = `http://127.0.0.1:${port}`;
         console.log(`✅ Test server running on ephemeral port ${port} against PostgreSQL.`);
 
-        // Helper fetch
+        // Helper fetch (captures cookies + CSRF token for mutating requests)
         async function request(endpoint, options = {}) {
             const url = `${baseUrl}${endpoint}`;
+            const method = options.method || 'GET';
             const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
             if (options.cookie) {
-                headers['Cookie'] = options.cookie;
+                headers['Cookie'] = typeof options.cookie === 'string' ? options.cookie : options.cookie.cookie;
+                if (method !== 'GET' && method !== 'HEAD' && options.cookie.csrf) {
+                    headers['X-CSRF-Token'] = options.cookie.csrf;
+                    headers['Origin'] = baseUrl;
+                }
+            } else if (method !== 'GET' && method !== 'HEAD') {
+                headers['Origin'] = baseUrl;
             }
             const res = await fetch(url, {
-                method: options.method || 'GET',
+                method,
                 headers,
                 body: options.body ? JSON.stringify(options.body) : undefined
             });
-            const setCookie = res.headers.get('set-cookie');
+            const setCookies = res.headers.getSetCookie ? res.headers.getSetCookie() : [];
+            const setCookie = setCookies.length ? setCookies.join('; ') : res.headers.get('set-cookie');
+            const jar = {};
+            for (const c of setCookies) {
+                const pair = c.split(';')[0];
+                const idx = pair.indexOf('=');
+                if (idx > 0) jar[pair.slice(0, idx).trim()] = pair.slice(idx + 1).trim();
+            }
+            const cookieObj = {
+                cookie: Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; '),
+                csrf: jar.csrf_token || ''
+            };
             let data = null;
             const ct = res.headers.get('content-type') || '';
             if (ct.includes('application/json')) {
@@ -130,7 +149,7 @@ async function runPostgresTestSuite() {
             } else {
                 data = await res.text();
             }
-            return { status: res.status, data, setCookie };
+            return { status: res.status, data, setCookie, cookieObj };
         }
 
         // 4. Seed Seed Test Data
@@ -139,12 +158,12 @@ async function runPostgresTestSuite() {
         const pwdHash = await bcrypt.hash('password123', 10);
 
         let orgId;
-        const orgRes = await pool.query("INSERT INTO organizations (name) VALUES ('Test PG Organization') ON CONFLICT DO NOTHING RETURNING id");
-        if (orgRes.rows.length > 0) {
-            orgId = orgRes.rows[0].id;
+        const existingOrg = await pool.query("SELECT id FROM organizations WHERE name = 'Test PG Organization' ORDER BY id ASC LIMIT 1");
+        if (existingOrg.rows.length > 0) {
+            orgId = existingOrg.rows[0].id;
         } else {
-            const row = await pool.query("SELECT id FROM organizations WHERE name = 'Test PG Organization'");
-            orgId = row.rows[0].id;
+            const orgRes = await pool.query("INSERT INTO organizations (name) VALUES ('Test PG Organization') RETURNING id");
+            orgId = orgRes.rows[0].id;
         }
 
         const roleMap = {};
@@ -189,7 +208,7 @@ async function runPostgresTestSuite() {
             if (loginRes.status !== 200 || !loginRes.data.user) {
                 throw new Error(`Failed to log in as ${u.role}: ${JSON.stringify(loginRes.data)}`);
             }
-            sessions[u.role] = loginRes.setCookie;
+            sessions[u.role] = loginRes.cookieObj;
             console.log(`  ✓ Logged in as ${u.role} (${u.email})`);
         }
         console.log('✅ Authentication verified for all five roles in PostgreSQL.');
@@ -219,7 +238,7 @@ async function runPostgresTestSuite() {
         // 7. Asset CRUD, Custom Fields, and History
         console.log('\n--- Step 7: Testing Asset CRUD, Tag Generation, and History ---');
         const atRes = await pool.query("INSERT INTO asset_types (organization_id, name) VALUES ($1, 'Heavy Machinery') ON CONFLICT DO NOTHING RETURNING id", [orgId]);
-        const typeId = atRes.rows.length > 0 ? atRes.rows[0].id : (await pool.query('SELECT id FROM asset_types WHERE name = $1', ['Heavy Machinery'])).rows[0].id;
+        const typeId = atRes.rows.length > 0 ? atRes.rows[0].id : (await pool.query('SELECT id FROM asset_types WHERE name = $1 AND organization_id = $2', ['Heavy Machinery', orgId])).rows[0].id;
 
         const assetCreate = await request('/api/v1/assets', {
             method: 'POST',
@@ -250,7 +269,7 @@ async function runPostgresTestSuite() {
             method: 'POST',
             cookie: sessions['ADMIN']
         });
-        if (archRes.status !== 200) throw new Error('Failed to archive asset');
+        if (archRes.status !== 200) throw new Error(`Failed to archive asset: ${archRes.status} ${JSON.stringify(archRes.data)}`);
         const restRes = await request(`/api/v1/assets/${createdAssetId}/restore`, {
             method: 'POST',
             cookie: sessions['ADMIN']
@@ -474,7 +493,7 @@ async function runPostgresTestSuite() {
     } catch (err) {
         console.error('\n❌ POSTGRESQL INTEGRATION TEST FAILURE:');
         console.error(err);
-        server.close();
+        if (server) server.close();
         await pool.end();
         process.exit(1);
     }

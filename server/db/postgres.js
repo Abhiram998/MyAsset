@@ -18,6 +18,30 @@ function isPostgresConfigured() {
     return Boolean(conn && (conn.startsWith('postgres://') || conn.startsWith('postgresql://')) && !conn.includes('hostname:5432'));
 }
 
+function buildPgSslConfig(connectionString) {
+    let hostname = '';
+    let sslMode = '';
+    try {
+        const parsed = new URL(connectionString);
+        hostname = (parsed.hostname || '').toLowerCase();
+        sslMode = (parsed.searchParams.get('sslmode') || '').toLowerCase();
+    } catch (_) {
+        // Fallback safely: if URL parsing fails, require verified TLS
+        return { rejectUnauthorized: true };
+    }
+    const isLoopback = hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1' || hostname === '[::1]';
+    if (isLoopback) {
+        return false;
+    }
+    const isProduction = process.env.NODE_ENV === 'production';
+    if (!isProduction && sslMode === 'disable') {
+        return false;
+    }
+    // Remote / production connections keep TLS certificate verification enabled by default
+    const allowSelfSigned = process.env.PG_SSL_REJECT_UNAUTHORIZED === 'false';
+    return { rejectUnauthorized: !allowSelfSigned };
+}
+
 function getPool() {
     const connectionString = getConnectionString();
     if (!isPostgresConfigured()) {
@@ -30,7 +54,7 @@ function getPool() {
     if (!pool) {
         pool = new Pool({
             connectionString,
-            ssl: connectionString.includes('localhost') ? false : { rejectUnauthorized: false },
+            ssl: buildPgSslConfig(connectionString),
             max: 10,
             idleTimeoutMillis: 30000,
             connectionTimeoutMillis: 5000
@@ -128,6 +152,7 @@ async function runPgMigrations() {
 
 module.exports = {
     isPostgresConfigured,
+    buildPgSslConfig,
     getPool,
     query,
     testConnection,

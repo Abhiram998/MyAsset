@@ -54,9 +54,10 @@ function getPgPool() {
         throw new Error('PostgreSQL connection string is required but missing.');
     }
     if (!pgPool) {
+        const { buildPgSslConfig } = require('./postgres');
         pgPool = new Pool({
             connectionString,
-            ssl: connectionString.includes('localhost') ? false : { rejectUnauthorized: false },
+            ssl: buildPgSslConfig(connectionString),
             max: 10,
             idleTimeoutMillis: 30000,
             connectionTimeoutMillis: 5000
@@ -141,22 +142,23 @@ function adaptSqlForPostgres(sql) {
         }
     }
 
-    // 8. Boolean comparisons: is_resolved, is_completed, is_required, is_active = 0/1
-    converted = converted.replace(/\b(is_resolved|is_completed|is_required|is_active)\s*=\s*0\b/gi, '$1 = FALSE');
-    converted = converted.replace(/\b(is_resolved|is_completed|is_required|is_active)\s*=\s*1\b/gi, '$1 = TRUE');
-    converted = converted.replace(/\b(is_resolved|is_completed|is_required|is_active)\s*!=\s*0\b/gi, '$1 = TRUE');
-    converted = converted.replace(/\b(is_resolved|is_completed|is_required|is_active)\s*!=\s*1\b/gi, '$1 = FALSE');
+    // 8. Boolean comparisons & assignments: convert common boolean columns = 0/1 to FALSE/TRUE
+    const boolCols = '(?:is_resolved|is_completed|is_required|is_active|safety_clearance_required|is_safety_hazard|requires_safety_clearance|is_primary|is_late|is_offline_sync|is_mandatory|is_enabled|is_lead|functional_test_passed|safety_test_passed|discrepancy_reported|is_verified|is_critical)';
+    converted = converted.replace(new RegExp(`\\b(${boolCols})\\s*=\\s*0\\b`, 'gi'), '$1 = FALSE');
+    converted = converted.replace(new RegExp(`\\b(${boolCols})\\s*=\\s*1\\b`, 'gi'), '$1 = TRUE');
+    converted = converted.replace(new RegExp(`\\b(${boolCols})\\s*!=\\s*0\\b`, 'gi'), '$1 = TRUE');
+    converted = converted.replace(new RegExp(`\\b(${boolCols})\\s*!=\\s*1\\b`, 'gi'), '$1 = FALSE');
 
     // 9. Boolean literals in INSERT statements
-    converted = converted.replace(/(is_completed|is_resolved|is_required|is_active)\s*\)\s*VALUES\s*\((.*?)(,\s*)0(\s*\))/gi, '$1) VALUES ($2$3FALSE$4');
-    converted = converted.replace(/(is_completed|is_resolved|is_required|is_active)\s*\)\s*VALUES\s*\((.*?)(,\s*)1(\s*\))/gi, '$1) VALUES ($2$3TRUE$4');
+    converted = converted.replace(new RegExp(`(${boolCols})\\s*\\)\\s*VALUES\\s*\\((.*?)(,\\s*)0(\\s*\\))`, 'gi'), '$1) VALUES ($2$3FALSE$4');
+    converted = converted.replace(new RegExp(`(${boolCols})\\s*\\)\\s*VALUES\\s*\\((.*?)(,\\s*)1(\\s*\\))`, 'gi'), '$1) VALUES ($2$3TRUE$4');
 
     // 10. Parameter placeholders (? -> $1, $2, ...)
     converted = replacePlaceholders(converted);
 
     // 11. INSERT ... RETURNING id
     if (/^\s*insert\s+into\b/i.test(converted) && !/\breturning\b/i.test(converted)) {
-        if (/\binsert\s+into\s+settings\b/i.test(converted)) {
+        if (/\binsert\s+into\s+(settings|organization_configs)\b/i.test(converted)) {
             converted += ' RETURNING organization_id as id';
         } else if (/\binsert\s+into\s+(employee_zones|asset_custom_values)\b/i.test(converted)) {
             converted += ' RETURNING 1 as id';

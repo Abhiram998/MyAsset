@@ -164,3 +164,10 @@ Every Phase 1 change requires automated positive and negative tests covering:
 - **Results:** **16 / 16 SQLite suites passed** (`TOTAL_FAILED=0`); Python `MyAsset Connect`: **4 / 4 passed** (`0.078s`); `npm audit --omit=dev`: **0 vulnerabilities**; secret scan: **0 leaks** across 300 tracked files.
 - **Measured timings (SQLite, single-org):** `ble_ingest` 1.63–1.74 ms, `monitoring_summary` 4.04–4.98 ms, `work_orders_list` 1.56–1.92 ms, `assets_list` 1.74–1.95 ms, `maintenance_list` 1.47–1.57 ms, `transfers_list` 1.17–1.21 ms, `worker_run` 3.52–3.57 ms, `notifications_list` 1.48–1.60 ms, `csv_export` 1.90–2.21 ms.
 - **Pending:** PostgreSQL runtime validation (`tests/postgres.test.js` & `migrations_pg/001`–`010`) remains blocked because Docker/Podman/PostgreSQL are not installed locally.
+
+
+## Phase 10B — PostgreSQL 16.16 Runtime Validation (2026-12-12)
+- **New suite:** `tests/phase10b_postgres_validation.test.js` (auto-skips cleanly if `POSTGRES_URL` / `.env.test.local` is absent; refuses to run against any target other than `myasset_test@127.0.0.1:5433/myasset_v2_test`).
+- **Results:** PG `16.16` migrations `001`–`010` PASS (`59` tables); full V2 API integration + concurrent checkout/verification + safety clearance + transfer authz-before-state + BLE dup suppression + cross-org isolation + 2-process `pg_advisory_xact_lock` worker lease **PASS**.
+- **Legacy `tests/postgres.test.js`:** Updated for CSRF & idempotent org lookup; Steps 1–7 (auth, isolation, asset CRUD/history) PASS; deprecated V1 `/archive` route returns `404`.
+- **Regressions:** **18/18 SQLite suites PASS**, **4/4 Python tests PASS**, **`0` prod npm vulnerabilities**.

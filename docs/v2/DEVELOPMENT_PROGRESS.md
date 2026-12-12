@@ -108,3 +108,11 @@
 - Documented inventory, test matrix, timings, defect register, and production blockers in `docs/v2/PHASE_10A_VALIDATION_REPORT.md`.
 - PostgreSQL runtime validation, cloud object storage, production worker scheduling, external notification delivery, physical BLE validation, and gateway process supervision remain **blocked / unconfigured**.
 - No GitHub push, merge to `main`, or deployment performed.
+
+
+## Phase 10B — PostgreSQL 16 Installation & Runtime Validation (2026-12-12)
+- Verified isolated PostgreSQL `16.16` on `127.0.0.1:5433` (`scram-sha-256`, tightened `listen_addresses` from `*` to `127.0.0.1`), least-privilege `myasset_test` role, and `myasset_v2_test` DB. Credentials stored strictly in Git-ignored `.env.test.local` (restricted ACL).
+- Applied all **10 PostgreSQL migrations (`001`–`010`)** cleanly (`59` tables, `5` roles).
+- Fixed **3 real PG defects**: `P10B-00` (`buildPgSslConfig` strict URL loopback check + `rejectUnauthorized: true` default for remote TLS), `P10B-01` (`RETURNING organization_id as id` for `organization_configs`), and `P10B-02` (boolean conversion for `safety_clearance_required` & `is_safety_hazard` / `requires_safety_clearance` in `maintenance.service.js` and `database.js`).
+- Verified `tests/phase10b_postgres_validation.test.js` (**100% PASS** incl. concurrent checkout/verification and 2-process `pg_advisory_xact_lock` worker lease), **18/18 SQLite suites**, **4/4 Python tests**, and **`0` npm prod vulnerabilities**.
+- Report written to `docs/v2/PHASE_10B_POSTGRESQL_VALIDATION_REPORT.md`. Committed locally on `v2-dev` (**no push, no merge to `main`, no deploy**).

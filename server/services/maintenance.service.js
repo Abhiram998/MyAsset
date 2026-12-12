@@ -138,8 +138,8 @@ class MaintenanceService {
                     String(description).trim(),
                     String(priority || 'MEDIUM').toUpperCase(),
                     cleanSeverity,
-                    hazard ? 1 : 0,
-                    hazard ? 1 : 0,
+                    db.isPostgres ? Boolean(hazard) : (hazard ? 1 : 0),
+                    db.isPostgres ? Boolean(hazard) : (hazard ? 1 : 0),
                     String(request_source || 'INTERNAL').toUpperCase(),
                     initialStatus,
                     cleanCurrency
