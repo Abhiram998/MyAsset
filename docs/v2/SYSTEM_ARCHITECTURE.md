@@ -55,3 +55,7 @@ HTTPS (Cookies + CSRF)                     HTTPS (Per-Gateway Token Auth)
 2. **Vercel Blob Private Store Verification (Phase 5):** Confirm private access support, signed proxy behavior, and free-tier quotas before enabling in production.
 3. **Physical BLE Tag Hardware Validation (Phase 8):** Specific vendor/model selection and interference/range validation deferred until software simulation passes.
 4. **Isolated PostgreSQL Test Instance:** Live PostgreSQL integration suite (`tests/postgres.test.js`) remains pending until an isolated test database URL is supplied.
+
+## Phase 7 Monitoring & Background Evaluator Architecture
+- `MonitoringService` aggregates live operational metrics directly from authoritative Phase 1–6 tables without duplicating state tables or exposing raw worker GPS coordinates.
+- `EvaluatorService` provides idempotent evaluation (expired reservations, overdue maintenance schedules, overdue transfers, delayed work orders, incomplete attendance >16h) deduplicating open alerts by `(organization_id, type, related_entity_id)`. It is **not** scheduled automatically on Vercel serverless functions and is intended for an independent worker process in production.

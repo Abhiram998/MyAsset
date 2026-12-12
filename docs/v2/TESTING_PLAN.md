@@ -120,3 +120,9 @@ Every Phase 1 change requires automated positive and negative tests covering:
 - **End-to-End Chromium (6 Accounts / 5 Roles):** Passed full hazardous-fault lifecycle (`p65sup` report hazard → `p65ops` approve/assign + 30d recurring schedule → `p65maint1` diagnosis/labor `$100`/external `$25`/part `Seal Ring 2×$15 = $30` (`USD 155.00`) → `REPAIR_COMPLETED` lock preserved → `p65maint1` self-clear blocked `403` → `p65maint2` `FAILED` inspection returns `IN_PROGRESS` → `p65maint1` rework → `p65maint2` `CLEARED` unlocks `SERVICEABLE` → `p65fw` mobile `390x844` → `p65admin` oversight). `0` console errors, `0` CSP violations, `0` unexpected HTTP errors.
 - **SQLite Suites:** Re-run after final backend fixes (`12/12` expected green).
 - **PostgreSQL Runtime Validation:** Still **PENDING / BLOCKED** (Docker/Podman/`psql` not installed locally).
+
+### Phase 7 Operational Monitoring Verification Run
+- **SQLite Suites:** **13/13 passed** (`api.test.js`, `phase1_1`–`phase1_8`, `phase2_roles_delegation`, `phase3_universal_assets`, `phase4_workforce_attendance`, `phase5_work_orders_verification`, `phase6_maintenance_transfers`, and new `phase7_monitoring_dashboards.test.js`).
+- **Dependency Audit:** `npm audit --omit=dev` → **0 vulnerabilities**.
+- **Browser Verification (Chromium):** Admin (`1 unsafe` / `1 overdue`, `Attention Queue (2)`, `↻ Refresh`, `Run Evaluator` -> `1 new alert(s)`), Supervisor (`Zone North` only: `0 unsafe` / `1 overdue`, `Run Evaluator` hidden), Maintenance Staff (`overview.html`), Field Worker (`field.html` @ `390x844`) — `0` console errors, `0` CSP violations, `0` unexpected HTTP errors.
+- **PostgreSQL Runtime Testing:** Still **PENDING / BLOCKED**.

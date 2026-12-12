@@ -89,3 +89,9 @@ All state-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) require CSRF vali
 ## Phase 6 APIs
 - **Maintenance:** `GET /api/v1/maintenance/summary`, `GET /api/v1/maintenance/requests/:id`, `POST /api/v1/maintenance/requests/:id/approve`, `POST /api/v1/maintenance/requests/:id/assign`, `PATCH /api/v1/maintenance/requests/:id/progress`, `POST /api/v1/maintenance/requests/:id/parts`, `POST /api/v1/maintenance/requests/:id/inspect`.
 - **Transfers:** `GET /api/v1/transfers/destination-zones`, `GET /api/v1/transfers`, `POST /api/v1/transfers`, `GET /api/v1/transfers/:id`, `POST /api/v1/transfers/:id/approve`, `POST /api/v1/transfers/:id/dispatch`, `POST /api/v1/transfers/:id/receive`, `POST /api/v1/transfers/:id/cancel`.
+
+## Phase 7 Monitoring APIs
+- `GET /api/v1/monitoring/summary` (role & zone scoped KPIs across workforce, work orders, tasks, independent asset dimensions, maintenance, transfers, and truthful `ble_monitoring.status: 'NOT_MONITORED'`)
+- `GET /api/v1/monitoring/exceptions` (computed attention queue with deterministic IDs, severity, `source_event_at`, `drill_down_url`)
+- `GET /api/v1/monitoring/freshness` (`generated_at`, `polling_recommended_seconds: 60`, `background_evaluator_scheduled: false`, `ble_monitoring_status: 'NOT_MONITORED'`)
+- `POST /api/v1/monitoring/evaluate` (Admin / Ops Manager manual trigger for idempotent evaluation)

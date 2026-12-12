@@ -317,6 +317,44 @@
         </div>
       </section>
 
+      <!-- PHASE 7: REMOTE OPERATIONAL MONITORING & ATTENTION QUEUE -->
+      <section class="neu-panel" style="padding: 18px; margin-bottom: 20px;" id="monitoringSection" aria-label="Operational Monitoring">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+          <div>
+            <h2 style="font-size:18px; font-family:'Outfit',sans-serif; margin:0;">Operational Monitoring</h2>
+            <p style="font-size:12px; color:var(--text-secondary); margin:2px 0 0;">
+              Data refreshed: <strong id="monLastRefreshed">Loading…</strong>
+              · <span id="monFreshnessBadge" class="pill-badge pill-neutral" style="font-size:10.5px;">Periodic (60s)</span>
+              · <span id="monBleBadge" class="pill-badge pill-neutral" style="font-size:10.5px;">BLE: NOT_MONITORED (Phase 8)</span>
+            </p>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <select id="monZoneFilter" class="pill-btn pill-btn-light btn-sm" aria-label="Filter monitoring by zone">
+              <option value="">All Authorized Zones</option>
+            </select>
+            <button type="button" class="pill-btn pill-btn-light btn-sm" id="monRefreshBtn">↻ Refresh</button>
+            <button type="button" class="pill-btn pill-btn-emerald btn-sm" id="monEvaluateBtn" style="display:none;">Run Evaluator</button>
+          </div>
+        </div>
+        <div id="monWarningBanner" style="display:none; background:#fee2e2; color:#991b1b; padding:8px 12px; border-radius:8px; font-size:12px; margin-bottom:12px;"></div>
+        <div id="monKpiGrid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(175px, 1fr)); gap:12px; margin-bottom:14px;">
+          <div class="neu-panel" style="padding:12px;"><div class="kpi-label">Workforce</div><div style="font-size:20px; font-weight:800;" id="monWorkforce">—</div><div class="kpi-sub" id="monWorkforceSub">Loading…</div></div>
+          <div class="neu-panel" style="padding:12px;"><div class="kpi-label">Work Orders</div><div style="font-size:20px; font-weight:800;" id="monWorkOrders">—</div><div class="kpi-sub" id="monWorkOrdersSub">Loading…</div></div>
+          <div class="neu-panel" style="padding:12px;"><div class="kpi-label">Tasks Verified</div><div style="font-size:20px; font-weight:800;" id="monTasks">—</div><div class="kpi-sub" id="monTasksSub">Loading…</div></div>
+          <div class="neu-panel" style="padding:12px;"><div class="kpi-label">Safety &amp; Maint.</div><div style="font-size:20px; font-weight:800;" id="monMaint">—</div><div class="kpi-sub" id="monMaintSub">Loading…</div></div>
+          <div class="neu-panel" style="padding:12px;"><div class="kpi-label">Transfers</div><div style="font-size:20px; font-weight:800;" id="monTransfers">—</div><div class="kpi-sub" id="monTransfersSub">Loading…</div></div>
+        </div>
+        <div>
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+            <strong style="font-size:13px;">Attention Queue (<span id="monExcCount">0</span>)</strong>
+            <span style="font-size:11px; color:var(--text-secondary);">Computed from live DB records</span>
+          </div>
+          <div id="monExceptionsList" style="display:flex; flex-direction:column; gap:6px; font-size:12.5px;">
+            <span style="color:var(--text-secondary);">Loading operational exceptions…</span>
+          </div>
+        </div>
+      </section>
+
       <!-- Feature cards -->
       <section class="feature-row" aria-label="Highlights">
 
@@ -462,6 +500,7 @@
 
 <script src="../js/core.js"></script>
 <script src="../js/pages/overview.js"></script>
+<script src="../js/pages/overview-monitoring.js"></script>
 <script src="../js/shell.js"></script>
 </body>
 </html>

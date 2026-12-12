@@ -61,3 +61,8 @@
   1. Allowed independent `MAINTENANCE STAFF` inspectors to see safety-hazard requests awaiting inspection (`REPAIR_COMPLETED`/`INSPECTION_PENDING`) in `maintenance.repository.js` without allowing edits to another technician's repair.
   2. Wired `GET /api/v1/maintenance/requests` in `maintenance.controller.js` to `maintenanceService.listRequests` so `total_cost` and `canonical_status` enrich the requests table.
 - Removed the advanced-maintenance-UI backlog item; PostgreSQL runtime validation and cloud object storage remain unresolved pending approval/environment.
+
+## Phase 7 — Remote Operational Monitoring, Role-Aware Dashboards & Data Freshness (Implemented Locally on `v2-dev`)
+- **Backend:** `server/services/monitoring.service.js`, `server/services/evaluator.service.js`, `server/controllers/monitoring.controller.js`, `server/routes/monitoring.routes.js` mounted at `/api/v1/monitoring`.
+- **Dashboard UI:** Added CSP-strict Operational Monitoring & Attention Queue section to `client/pages/overview.html` via `client/js/pages/overview-monitoring.js` (60s visibility-aware polling, manual refresh, stale warning after 2 min, authorized zone filter, drill-down links, manual `Run Evaluator` for Admin/Ops, and truthful `BLE: NOT_MONITORED (Phase 8)` contract badge).
+- **PostgreSQL Runtime Blocker:** Still **PENDING / BLOCKED** (Docker/Podman/`psql` not installed locally).
