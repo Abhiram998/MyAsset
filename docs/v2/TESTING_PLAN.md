@@ -176,3 +176,8 @@ Every Phase 1 change requires automated positive and negative tests covering:
 ## Phase 10C — Production Readiness & Storage Contract Validation (2026-12-12)
 - **New suite:** `tests/phase10c_readiness.test.js` — PASS (`/api/health`, `/api/ready`, `X-Request-Id` sanitization, malformed JSON `400`, `LocalEvidenceStorageProvider` cross-org/traversal blocks, `UnconfiguredRemoteStorageProvider` `503 LIVE_STORAGE_NOT_CONFIGURED`, prod TLS).
 - **Backup rehearsal:** `pg_dump -Fc` + `pg_restore --list` on PG `16.16` (`myasset_v2_test`): exit `0`, `278,723` bytes, `660` TOC lines, `59` tables verified.
+
+
+## Phase 11A — S3/R2 Private Storage Contract & Vercel Entry (2026-12-12)
+- **New suite:** `tests/phase11a_storage_and_pilot.test.js` — PASS (SigV4 R2/S3 mock PUT/GET/DELETE, SSRF endpoint blocks, cross-org/traversal rejection before remote call, upload validation, factory fail-closed checks, `vercel.json` & `api/index.js` sanity).
+- **Status:** `S3CompatibleStorageProvider` remains `NOT_LIVE_VERIFIED` until tested against an actual private bucket in Phase 11B.

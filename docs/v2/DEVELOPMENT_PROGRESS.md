@@ -126,3 +126,11 @@
 - Rehearsed non-destructive `pg_dump -Fc` + `pg_restore --list` on PostgreSQL `16.16` (`myasset_v2_test`: exit `0`, `278,723` bytes, `660` TOC lines, `59` `TABLE public` entries).
 - Created `PHASE_10C_PRODUCTION_READINESS_REPORT.md`, `PRODUCTION_DEPLOYMENT_PLAYBOOK.md`, `BACKUP_AND_RECOVERY.md`, and `ENVIRONMENT_CONFIGURATION.md`.
 - Decision: `READY_WITH_DOCUMENTED_LIMITATIONS` (managed prod PG + live private cloud object storage + prod worker scheduler required before go-live). Committed locally on `v2-dev` (**no push, no deploy, no Phase 11**).
+
+
+## Phase 11A — Production Deployment Preparation (2026-12-12)
+- Implemented zero-dependency AWS SigV4 `S3CompatibleStorageProvider` in `server/services/storage.service.js` (Cloudflare R2 / AWS S3 / MinIO compatible, SSRF endpoint validation, cross-org key check before remote call, zero public URLs, `NOT_LIVE_VERIFIED`).
+- Added `tests/phase11a_storage_and_pilot.test.js` (mock R2 contract, SigV4 header check, SSRF, cross-org, traversal, factory selection, `vercel.json` routing) — **PASS**.
+- Verified 2026 official provider limits (Vercel Hobby 4.5 MB body cap, Neon Free 1 GB/100 CU-hrs, Cloudflare R2 Free 10 GB/$0 egress).
+- Created `PHASE_11A_DEPLOYMENT_PREPARATION_REPORT.md`, `PROVIDER_SELECTION_AND_COSTS.md`, `PRIVATE_EVIDENCE_STORAGE_SETUP.md`, and `PRIVATE_PILOT_TEST_PLAN.md`; updated `.env.example`.
+- Committed locally on `v2-dev` (**no push, no deploy, no cloud resources created, no Phase 11B**).
