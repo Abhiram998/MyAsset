@@ -78,7 +78,7 @@ class MonitoringService {
         };
         if (role === 'FIELD WORKER') {
             const myOpen = await db.get(
-                `SELECT COUNT(*) as cnt FROM attendance_sessions WHERE organization_id = ? AND employee_id = ? AND status = 'OPEN'`,
+                `SELECT COUNT(*) as cnt FROM attendance_sessions WHERE organization_id = ? AND employee_id = ? AND status IN ('CHECKED_IN', 'ON_BREAK')`,
                 [orgId, user.employee_id || -1]
             );
             const myLast = await db.get(
@@ -111,12 +111,12 @@ class MonitoringService {
                     [orgId, ...empIds]
                 );
                 for (const s of sessRows) {
-                    if (s.status === 'OPEN') {
-                        workforce.checked_in++;
-                        if (s.check_in_at && (now - new Date(s.check_in_at)) > 16 * 3600000) workforce.incomplete_sessions++;
+                    if (s.status === 'CHECKED_IN' || s.status === 'INCOMPLETE') {
+                        if (s.status === 'CHECKED_IN') workforce.checked_in++;
+                        if (s.status === 'INCOMPLETE' || (s.check_in_at && (now - new Date(s.check_in_at)) > 16 * 3600000)) workforce.incomplete_sessions++;
                     } else if (s.status === 'ON_BREAK') {
                         workforce.on_break++;
-                    } else if (s.status === 'CLOSED') {
+                    } else if (s.status === 'CHECKED_OUT') {
                         workforce.checked_out++;
                     }
                     if (s.verification_status === 'PENDING_REVIEW') workforce.pending_attendance_review++;
@@ -407,13 +407,25 @@ class MonitoringService {
                     add(`task-verify-${t.id}`, 'PENDING_VERIFICATION', 'MEDIUM', `Task awaits verification: "${t.title}"`, 'task', t.id, t.submitted_at, `work-orders.html`, t.zone_id);
                 }
 
-                // Pending attendance corrections
-                const corrRows = await db.all(
-                    `SELECT id, employee_id, created_at FROM attendance_corrections WHERE organization_id = ? AND status = 'PENDING'`,
-                    [orgId]
-                );
+                // Pending attendance corrections (scoped to the actual session zone for Supervisors)
+                const corrRows = zoneList
+                    ? (zoneList.length === 0 ? [] : await db.all(
+                        `SELECT DISTINCT ac.id, ac.employee_id, ac.created_at, ats.zone_id
+                         FROM attendance_corrections ac
+                         JOIN attendance_sessions ats ON ac.session_id = ats.id
+                         WHERE ac.organization_id = ? AND ac.status = 'PENDING'
+                           AND ats.zone_id IN (${zoneList.map(() => '?').join(',')})`,
+                        [orgId, ...zoneList]
+                    ))
+                    : await db.all(
+                        `SELECT ac.id, ac.employee_id, ac.created_at, ats.zone_id
+                         FROM attendance_corrections ac
+                         LEFT JOIN attendance_sessions ats ON ac.session_id = ats.id
+                         WHERE ac.organization_id = ? AND ac.status = 'PENDING'`,
+                        [orgId]
+                    );
                 for (const c of corrRows) {
-                    add(`att-corr-${c.id}`, 'PENDING_ATTENDANCE_CORRECTION', 'LOW', `Attendance correction #${c.id} awaiting review`, 'attendance_correction', c.id, c.created_at, `workforce.html`);
+                    add(`att-corr-${c.id}`, 'PENDING_ATTENDANCE_CORRECTION', 'LOW', `Attendance correction #${c.id} awaiting review`, 'attendance_correction', c.id, c.created_at, `workforce.html`, c.zone_id);
                 }
             } else {
                 const myCorr = await db.all(

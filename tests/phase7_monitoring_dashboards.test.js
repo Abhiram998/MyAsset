@@ -169,6 +169,33 @@ async function run() {
         assert.strictEqual(ev2.expired_reservations, 0);
         assert.strictEqual(ev2.alerts_created, 0);
 
+        // 7. Concurrent double evaluation must NOT create duplicate alerts
+        await db.run(
+            `INSERT INTO maintenance_schedules (organization_id, asset_id, title, due_date, status) VALUES (?, ?, 'Concurrent Overdue Service', ?, 'UPCOMING')`,
+            [orgA.user.organization_id, goodAsset.id, new Date(Date.now() - 86400000).toISOString()]
+        );
+        const [ce1, ce2] = await Promise.all([
+            fetch(`${API}/monitoring/evaluate`, { method: 'POST', headers: mutHeaders(ops1) }).then(r => r.json()),
+            fetch(`${API}/monitoring/evaluate`, { method: 'POST', headers: mutHeaders(orgA) }).then(r => r.json())
+        ]);
+        assert.strictEqual(ce1.alerts_created + ce2.alerts_created, 1);
+
+        // 8. Supervisor does NOT see pending attendance corrections outside their zone
+        const z2Emp = await createUser(orgA, 'p7fw2@orga.local', 'FIELD WORKER', 'Field', 'Two');
+        await db.run('INSERT INTO employee_zones (employee_id, zone_id) VALUES (?, ?)', [z2Emp.user.employee_id, zone2.id]);
+        const z2Sess = await db.run(
+            `INSERT INTO attendance_sessions (organization_id, employee_id, zone_id, work_date, status, check_in_at) VALUES (?, ?, ?, ?, 'CHECKED_IN', ?)`,
+            [orgA.user.organization_id, z2Emp.user.employee_id, zone2.id, new Date().toISOString().slice(0, 10), new Date().toISOString()]
+        );
+        await db.run(
+            `INSERT INTO attendance_corrections (organization_id, session_id, employee_id, requested_by_user_id, reason, status) VALUES (?, ?, ?, ?, 'Zone 2 miss', 'PENDING')`,
+            [orgA.user.organization_id, z2Sess.lastInsertRowid, z2Emp.user.employee_id, z2Emp.user.id]
+        );
+        const supExc = await (await fetch(`${API}/monitoring/exceptions`, { headers: getHeaders(sup1) })).json();
+        assert.ok(!supExc.exceptions.some(e => e.category === 'PENDING_ATTENDANCE_CORRECTION'), 'Supervisor saw Zone 2 attendance correction!');
+        const adminExc = await (await fetch(`${API}/monitoring/exceptions`, { headers: getHeaders(orgA) })).json();
+        assert.ok(adminExc.exceptions.some(e => e.category === 'PENDING_ATTENDANCE_CORRECTION'));
+
         console.log('ALL PHASE 7 MONITORING, SCOPING & EVALUATOR TESTS PASSED!');
     } finally {
         server.close();

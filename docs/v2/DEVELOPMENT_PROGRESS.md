@@ -66,3 +66,10 @@
 - **Backend:** `server/services/monitoring.service.js`, `server/services/evaluator.service.js`, `server/controllers/monitoring.controller.js`, `server/routes/monitoring.routes.js` mounted at `/api/v1/monitoring`.
 - **Dashboard UI:** Added CSP-strict Operational Monitoring & Attention Queue section to `client/pages/overview.html` via `client/js/pages/overview-monitoring.js` (60s visibility-aware polling, manual refresh, stale warning after 2 min, authorized zone filter, drill-down links, manual `Run Evaluator` for Admin/Ops, and truthful `BLE: NOT_MONITORED (Phase 8)` contract badge).
 - **PostgreSQL Runtime Blocker:** Still **PENDING / BLOCKED** (Docker/Podman/`psql` not installed locally).
+
+### Phase 7 Final Quality Review
+- Fixed **attendance session status mismatch** in `monitoring.service.js` and `evaluator.service.js` (`'CHECKED_IN'`, `'CHECKED_OUT'`, `'INCOMPLETE'` matching the `attendance_sessions` CHECK constraint instead of `'OPEN'`/`'CLOSED'`).
+- Fixed **Supervisor leak on `PENDING_ATTENDANCE_CORRECTION` exceptions** by scoping directly to `attendance_sessions.zone_id` instead of default `employee_zones` membership.
+- Added **per-organization concurrency serialization** in `evaluator.service.js` so simultaneous `POST /api/v1/monitoring/evaluate` calls cannot create duplicate alerts (`ce1.alerts_created + ce2.alerts_created === 1`).
+- Verified **13/13 SQLite test suites**, `npm audit --omit=dev` (**0 vulnerabilities**), and Chromium checks across all roles (`0` console/CSP/HTTP errors).
+- PostgreSQL runtime validation, cloud object storage, automatic evaluator scheduling, and BLE monitoring remain explicitly pending/unimplemented.

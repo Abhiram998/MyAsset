@@ -44,3 +44,7 @@
 - Active `safety_clearance_required = 1` locks cannot be cleared by `PATCH /api/v1/assets/:id/condition`, legacy `maintenance_requests` `COMPLETED` updates, or `POST /api/v1/assignments/:id/return`.
 - Formal safety-hazard clearance (`POST /api/v1/maintenance/requests/:id/inspect`) enforces separation of duties (assigned technician cannot self-clear unless Admin override), requires both `functional_test_passed` and `safety_test_passed`, and uses atomic conditional updates (`[200, 409]`).
 - `GET /api/v1/transfers/destination-zones` returns only `{ id, name, location_name }` scoped to `req.user.organization_id`. Transfer `dispatch` enforces source zone/custodian scope and unexpired window; `receive` enforces destination zone/custodian scope and atomic state transition.
+
+## Phase 7 Monitoring & Evaluator Hardening
+- `MonitoringService` scopes `PENDING_ATTENDANCE_CORRECTION` exceptions to `attendance_sessions.zone_id` so Supervisors never see corrections from other zones (even if employees share an organization's default zone).
+- `EvaluatorService` uses per-organization execution serialization so concurrent `POST /api/v1/monitoring/evaluate` requests cannot create duplicate open alerts.

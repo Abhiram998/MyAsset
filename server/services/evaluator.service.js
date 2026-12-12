@@ -22,6 +22,17 @@ class EvaluatorService {
     }
 
     async evaluateOrganization(organizationId) {
+        const key = String(organizationId);
+        if (!this._locks) this._locks = new Map();
+        const prev = this._locks.get(key) || Promise.resolve();
+        const runPromise = prev.then(() => this._evaluateOrganizationLocked(organizationId), () => this._evaluateOrganizationLocked(organizationId));
+        this._locks.set(key, runPromise.finally(() => {
+            if (this._locks.get(key) === runPromise) this._locks.delete(key);
+        }));
+        return runPromise;
+    }
+
+    async _evaluateOrganizationLocked(organizationId) {
         const db = connect();
         const now = new Date();
         const nowIso = now.toISOString();
@@ -90,7 +101,7 @@ class EvaluatorService {
 
             // 5. Incomplete attendance sessions (>16h open)
             const openAtt = await db.all(
-                `SELECT id, employee_id, check_in_at FROM attendance_sessions WHERE organization_id = ? AND status = 'OPEN'`,
+                `SELECT id, employee_id, check_in_at FROM attendance_sessions WHERE organization_id = ? AND status = 'CHECKED_IN'`,
                 [organizationId]
             );
             for (const a of openAtt) {
