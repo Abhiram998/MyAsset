@@ -21,15 +21,18 @@ const sqliteTxStorage = new AsyncLocalStorage();
 let sqliteTxTail = Promise.resolve();
 let sqliteSavepointSeq = 0;
 
+const { isV2IsolatedStaging, resolvePgConnectionString } = require('../config/envIsolation');
+
 function getDatabaseMode() {
     const isProduction = process.env.NODE_ENV === 'production';
+    const isV2Staging = isV2IsolatedStaging();
     const forcePostgres = process.env.DB_CLIENT === 'postgres' || process.env.USE_POSTGRES === 'true';
 
-    if (isProduction || forcePostgres) {
-        const postgresUrl = process.env.POSTGRES_URL || process.env.DATABASE_URL;
+    if (isProduction || isV2Staging || forcePostgres) {
+        const postgresUrl = resolvePgConnectionString();
         if (!postgresUrl || (!postgresUrl.startsWith('postgres://') && !postgresUrl.startsWith('postgresql://'))) {
             throw new Error(
-                'FATAL: Production / PostgreSQL mode requires POSTGRES_URL or DATABASE_URL. ' +
+                'FATAL: Production / PostgreSQL mode requires POSTGRES_URL, DATABASE_URL, or MYASSET_V2_POSTGRES_URL. ' +
                 'SQLite cannot be used as permanent storage in Vercel serverless functions (read-only filesystem). ' +
                 'Aborting startup to prevent silent data loss.'
             );
@@ -49,7 +52,7 @@ function isPostgresConfigured() {
 }
 
 function getPgPool() {
-    const connectionString = process.env.POSTGRES_URL || process.env.DATABASE_URL;
+    const connectionString = resolvePgConnectionString();
     if (!connectionString) {
         throw new Error('PostgreSQL connection string is required but missing.');
     }

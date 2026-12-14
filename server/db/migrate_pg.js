@@ -5,6 +5,7 @@
  */
 const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '../../.env') });
+const { resolvePgConnectionString } = require('../config/envIsolation');
 const { runPgMigrations, isPostgresConfigured, getPool, testConnection } = require('./postgres');
 
 async function main() {
@@ -13,12 +14,12 @@ async function main() {
     console.log('======================================================================');
 
     if (!isPostgresConfigured()) {
-        console.error('\n❌ ERROR: Neither POSTGRES_URL nor DATABASE_URL is configured with a valid PostgreSQL URL.');
-        console.error('Please configure POSTGRES_URL in your environment or .env file before running migrations.');
+        console.error('\n❌ ERROR: No valid PostgreSQL URL is configured.');
+        console.error('Please configure POSTGRES_URL (or MYASSET_V2_POSTGRES_URL in V2 staging) before running migrations.');
         process.exit(1);
     }
 
-    const connStr = process.env.POSTGRES_URL || process.env.DATABASE_URL;
+    const connStr = resolvePgConnectionString();
     try {
         const u = new URL(connStr);
         console.log(`Target Database: ${u.pathname.replace(/^\//, '')} on ${u.hostname}`);

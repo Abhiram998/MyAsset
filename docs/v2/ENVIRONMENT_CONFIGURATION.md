@@ -22,3 +22,10 @@ Use `.env.example` as the sanitized placeholder template. **Never commit `.env`,
 - `PG_SSL_REJECT_UNAUTHORIZED=false` is **ignored** when `NODE_ENV=production`.
 - `sslmode=disable` on remote hosts is **ignored** when `NODE_ENV=production`.
 - Missing `COOKIE_SECRET` or `DATABASE_URL`/`POSTGRES_URL` fails fast at startup.
+
+
+### V2 Preview Isolation Variables (Shared V1/V2 Vercel Project)
+When deploying V2 Preview alongside legacy V1 Production on the same Vercel project, set these **exclusively for `Preview` + `gitBranch: v2-dev`** (never modify V1 `production, preview` vars):
+- `MYASSET_V2_STAGING=true` — forces fail-closed V2 credential isolation (also auto-triggered by `VERCEL_ENV=preview` or `VERCEL_GIT_COMMIT_REF=v2-dev`).
+- `MYASSET_V2_POSTGRES_URL` — dedicated Neon staging pooled URL (legacy `POSTGRES_URL`/`DATABASE_URL` fallback is forbidden).
+- `MYASSET_V2_COOKIE_SECRET` — dedicated 32+ char high-entropy random secret (legacy `COOKIE_SECRET` fallback is forbidden).

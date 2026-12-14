@@ -7,8 +7,10 @@ const fs = require('fs');
 const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '../../.env') });
 
+const { resolvePgConnectionString } = require('../config/envIsolation');
+
 function getConnectionString() {
-    return process.env.POSTGRES_URL || process.env.DATABASE_URL;
+    return resolvePgConnectionString();
 }
 
 let pool = null;

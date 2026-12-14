@@ -16,3 +16,7 @@
 | **SG-10** | Full isolated `pg_restore` rehearsal into disposable recovery DB | **`BLOCKED` (`FULL_RESTORE_NOT_VERIFIED`)** |
 | **SG-11** | Zero secrets/dumps/evidence in Git; `npm audit --omit=dev` = `0` vulnerabilities | `READY` |
 | **SG-12** | Optional BLE/Email/SMS/Push clearly marked disabled/`NOT_CONFIGURED` | `READY` |
+
+
+### V2 Staging Env Isolation Update (Phase 11B)
+- **SG-13 (`READY` — automated `10/10`):** `server/config/envIsolation.js` enforces `MYASSET_V2_POSTGRES_URL` & `MYASSET_V2_COOKIE_SECRET` when `MYASSET_V2_STAGING=true`, `VERCEL_ENV=preview`, or `VERCEL_GIT_COMMIT_REF=v2-dev`, preventing any fallback to legacy V1 `POSTGRES_URL` / `COOKIE_SECRET`.

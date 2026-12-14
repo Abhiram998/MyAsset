@@ -2,6 +2,8 @@
  * Centralized Authentication Configuration
  * Enforces strict secret validation with zero hardcoded fallbacks.
  */
+const { resolveCookieSecretRaw, isV2IsolatedStaging } = require('./envIsolation');
+
 const INSECURE_PLACEHOLDERS = new Set([
     'fallback_secret',
     'change_this_to_a_secure_random_secret_in_production',
@@ -12,8 +14,8 @@ const INSECURE_PLACEHOLDERS = new Set([
 ]);
 
 function getJwtSecret() {
-    const secret = process.env.COOKIE_SECRET;
-    const isProd = process.env.NODE_ENV === 'production';
+    const secret = resolveCookieSecretRaw();
+    const isProdOrStaging = process.env.NODE_ENV === 'production' || isV2IsolatedStaging();
 
     if (!secret || typeof secret !== 'string' || !secret.trim()) {
         throw new Error(
@@ -22,12 +24,12 @@ function getJwtSecret() {
     }
 
     const trimmed = secret.trim();
-    if (isProd) {
+    if (isProdOrStaging) {
         if (INSECURE_PLACEHOLDERS.has(trimmed.toLowerCase())) {
-            throw new Error('FATAL: COOKIE_SECRET is set to an insecure placeholder value in production.');
+            throw new Error('FATAL: COOKIE_SECRET is set to an insecure placeholder value in production/staging.');
         }
         if (trimmed.length < 32) {
-            throw new Error('FATAL: COOKIE_SECRET must be at least 32 characters in production.');
+            throw new Error('FATAL: COOKIE_SECRET must be at least 32 characters in production/staging.');
         }
     }
 

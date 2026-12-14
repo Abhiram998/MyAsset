@@ -181,3 +181,8 @@ Every Phase 1 change requires automated positive and negative tests covering:
 ## Phase 11A — S3/R2 Private Storage Contract & Vercel Entry (2026-12-12)
 - **New suite:** `tests/phase11a_storage_and_pilot.test.js` — PASS (SigV4 R2/S3 mock PUT/GET/DELETE, SSRF endpoint blocks, cross-org/traversal rejection before remote call, upload validation, factory fail-closed checks, `vercel.json` & `api/index.js` sanity).
 - **Status:** `S3CompatibleStorageProvider` remains `NOT_LIVE_VERIFIED` until tested against an actual private bucket in Phase 11B.
+
+
+## Phase 11B — Neon PG 18.7 & V2 Env Isolation (2026-12-14)
+- **New suites:** `tests/phase11b_env_isolation.test.js` (**10/10 PASS**), `tests/phase11b_neon_validation.test.js` (**100% PASS** on Neon PostgreSQL `18.7`).
+- **Full regression:** **21/21 SQLite suites PASS**, **2/2 local PG 16.16 suites PASS**, **1/1 Neon PG 18.7 suite PASS**, **4/4 Python tests PASS**, **`npm audit --omit=dev`: 0 vulnerabilities**.

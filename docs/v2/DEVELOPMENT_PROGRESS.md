@@ -134,3 +134,10 @@
 - Verified 2026 official provider limits (Vercel Hobby 4.5 MB body cap, Neon Free 1 GB/100 CU-hrs, Cloudflare R2 Free 10 GB/$0 egress).
 - Created `PHASE_11A_DEPLOYMENT_PREPARATION_REPORT.md`, `PROVIDER_SELECTION_AND_COSTS.md`, `PRIVATE_EVIDENCE_STORAGE_SETUP.md`, and `PRIVATE_PILOT_TEST_PLAN.md`; updated `.env.example`.
 - Committed locally on `v2-dev` (**no push, no deploy, no cloud resources created, no Phase 11B**).
+
+
+## Phase 11B — Neon PG 18.7 Staging & V2 Env Isolation (2026-12-14)
+- Verified Neon Free project `my asset` (`quiet-mouse-00379226`, AWS Singapore `ap-southeast-1`, `neondb`, **PostgreSQL 18.7**); applied migrations `001`–`010` (`59` tables, `5` roles, `191` FKs, `113` indexes), passed `tests/phase11b_neon_validation.test.js` and manual `evaluator-worker.js --once`.
+- Implemented fail-closed V2 env isolation (`server/config/envIsolation.js`) wired into `auth.config.js`, `postgres.js`, `database.js`, and `migrate_pg.js` so Preview / `v2-dev` deployments require `MYASSET_V2_STAGING=true`, `MYASSET_V2_POSTGRES_URL`, and `MYASSET_V2_COOKIE_SECRET` with zero fallback to legacy V1 variables.
+- Added `tests/phase11b_env_isolation.test.js` (`10/10` PASS); **21/21 SQLite suites**, **2/2 PG 16 suites**, **1/1 Neon PG 18.7 suite**, **4/4 Python tests**, **`0` prod npm vulnerabilities**.
+- Committed locally on `v2-dev` (**no push, no deploy, V1 Production untouched**).
