@@ -73,9 +73,9 @@ app.use((err, req, res, next) => {
     return next(err);
 });
 
-// HTTPS enforcement for production environments
-if (process.env.NODE_ENV === 'production') {
-    app.enable('trust proxy');
+// HTTPS enforcement for production / Vercel environments (trust 1 edge proxy hop)
+if (process.env.NODE_ENV === 'production' || process.env.VERCEL) {
+    app.set('trust proxy', 1);
     app.use((req, res, next) => {
         if (req.secure || req.headers['x-forwarded-proto'] === 'https') {
             return next();

@@ -26,6 +26,7 @@ async function run() {
 
     try {
         // 1. Liveness & Readiness + Correlation ID
+        assert.notStrictEqual(app.get('trust proxy'), true, 'trust proxy must never be boolean true (ERR_ERL_PERMISSIVE_TRUST_PROXY)');
         const h = await fetch(`${baseUrl}/api/health`, { headers: { 'X-Request-Id': 'req-phase10c-001' } });
         assert.strictEqual(h.status, 200);
         assert.strictEqual(h.headers.get('x-request-id'), 'req-phase10c-001');
