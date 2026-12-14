@@ -8,6 +8,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 
 from buffer import ObservationBuffer
 from gateway import GatewayClient, flush_buffer
+from scanner import extract_tag_identifier, make_observation, normalize_manufacturer_identifier
 from simulator import generate_simulated_observations
 
 
@@ -29,6 +30,42 @@ class TestMyAssetConnectGateway(unittest.TestCase):
             buf.ack([obs["idempotency_key"]])
             self.assertEqual(buf.size(), 0)
             buf.close()
+
+    def test_manufacturer_identifier_extraction_and_normalization(self):
+        class FakeAdv:
+            def __init__(self, manufacturer_data=None, rssi=-62):
+                self.manufacturer_data = manufacturer_data
+                self.rssi = rssi
+
+        # 1. Exact iQOO Z9 profile -> normalized uppercase MFG:FFFF:010203040506
+        adv_phone = FakeAdv({0xFFFF: bytes.fromhex("010203040506")}, rssi=-62)
+        self.assertEqual(extract_tag_identifier("4f:30:32:e5:45:eb", adv_phone), "MFG:FFFF:010203040506")
+
+        # 2. Rotating MAC address with identical manufacturer data produces identical identifier
+        self.assertEqual(extract_tag_identifier("aa:bb:cc:dd:ee:ff", adv_phone), "MFG:FFFF:010203040506")
+
+        # 3. Same company ID (0xFFFF) with different payload produces distinct identifier
+        adv_other = FakeAdv({0xFFFF: bytes.fromhex("070201")}, rssi=-81)
+        self.assertEqual(extract_tag_identifier("10:76:36:09:4a:59", adv_other), "MFG:FFFF:070201")
+        self.assertNotEqual(
+            extract_tag_identifier("4f:30:32:e5:45:eb", adv_phone),
+            extract_tag_identifier("10:76:36:09:4a:59", adv_other),
+        )
+
+        # 4. Empty or missing manufacturer data safely falls back to uppercase MAC
+        self.assertEqual(extract_tag_identifier("aa:bb:cc:11:22:33", FakeAdv({})), "AA:BB:CC:11:22:33")
+        self.assertEqual(extract_tag_identifier("aa:bb:cc:11:22:33", FakeAdv({0xFFFF: b""})), "AA:BB:CC:11:22:33")
+
+        # 5. Malformed advertisement / out-of-range company ID handled safely
+        self.assertIsNone(normalize_manufacturer_identifier(-1, b"\x01"))
+        self.assertIsNone(normalize_manufacturer_identifier(0x10000, b"\x01"))
+        self.assertEqual(extract_tag_identifier("aa:bb:cc:11:22:33", None), "AA:BB:CC:11:22:33")
+
+        # 6. Observation idempotency keys & uppercase normalization
+        obs1 = make_observation("mfg:ffff:010203040506", -62)
+        obs2 = make_observation("MFG:FFFF:010203040506", -62)
+        self.assertEqual(obs1["tag_identifier"], "MFG:FFFF:010203040506")
+        self.assertNotEqual(obs1["idempotency_key"], obs2["idempotency_key"])
 
     def test_persistence_across_restart_and_bounded_eviction(self):
         with tempfile.TemporaryDirectory() as tmp:
