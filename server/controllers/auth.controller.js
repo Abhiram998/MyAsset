@@ -2,6 +2,7 @@ const authService = require('../services/auth.service');
 const userRepository = require('../repositories/user.repository');
 const { validateNewPassword } = require('../utils/password');
 const { issueCsrfToken, rotateCsrfToken, clearCsrfCookie } = require('../middleware/csrf');
+const { isPublicRegistrationDisabled } = require('../config/envIsolation');
 
 class AuthController {
     async login(req, res) {
@@ -32,8 +33,15 @@ class AuthController {
         }
     }
 
+    getConfig(req, res) {
+        res.json({ registrationEnabled: !isPublicRegistrationDisabled() });
+    }
+
     async register(req, res) {
         try {
+            if (isPublicRegistrationDisabled()) {
+                return res.status(403).json({ error: 'Self-service registration is disabled on this demo environment.' });
+            }
             const { companyName, firstName, lastName, email, password } = req.body || {};
 
             if (!companyName || typeof companyName !== 'string' || !companyName.trim()) {

@@ -45,14 +45,36 @@ function resolveCookieSecretRaw() {
     return process.env.MYASSET_V2_COOKIE_SECRET || process.env.COOKIE_SECRET || '';
 }
 
+function isPublicRegistrationDisabled() {
+    return process.env.MYASSET_DISABLE_PUBLIC_REGISTRATION === 'true';
+}
+
 function isStagingDemoSimulatorEnabled() {
-    if (process.env.VERCEL_ENV === 'production') return false;
-    if (isV2IsolatedStaging()) return true;
-    return process.env.NODE_ENV === 'test' && process.env.MYASSET_ALLOW_STAGING_SIMULATOR === 'true';
+    if (process.env.VERCEL_PROJECT_PRODUCTION_URL === 'myasset.vercel.app' && process.env.VERCEL_ENV === 'production') {
+        return false;
+    }
+    if (process.env.NODE_ENV === 'test' && process.env.MYASSET_ALLOW_STAGING_SIMULATOR === 'true' && process.env.VERCEL_ENV !== 'production') {
+        return true;
+    }
+    if (process.env.VERCEL_ENV === 'production') {
+        const hasV2Pg = Boolean(
+            process.env.MYASSET_V2_POSTGRES_URL &&
+            (process.env.MYASSET_V2_POSTGRES_URL.startsWith('postgres://') || process.env.MYASSET_V2_POSTGRES_URL.startsWith('postgresql://'))
+        );
+        const hasV2Cookie = Boolean(process.env.MYASSET_V2_COOKIE_SECRET && process.env.MYASSET_V2_COOKIE_SECRET.trim());
+        return (
+            process.env.MYASSET_V2_STAGING === 'true' &&
+            process.env.MYASSET_V2_DEMO_MODE === 'true' &&
+            hasV2Pg &&
+            hasV2Cookie
+        );
+    }
+    return isV2IsolatedStaging();
 }
 
 module.exports = {
     isV2IsolatedStaging,
+    isPublicRegistrationDisabled,
     isStagingDemoSimulatorEnabled,
     resolvePgConnectionString,
     resolveCookieSecretRaw

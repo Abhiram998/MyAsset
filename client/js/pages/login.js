@@ -61,7 +61,25 @@
   });
 
   const urlParams = new URLSearchParams(window.location.search);
-  if (window.location.hash === '#register' || urlParams.get('tab') === 'register') {
+  let registrationEnabled = true;
+
+  fetch('/api/v1/auth/config')
+    .then(function (r) { return r.ok ? r.json() : { registrationEnabled: true }; })
+    .then(function (cfg) {
+      if (cfg && cfg.registrationEnabled === false) {
+        registrationEnabled = false;
+        const tabsEl = document.querySelector('.tabs');
+        const dividerEl = document.querySelector('.divider');
+        const footNoteEl = document.getElementById('footNote');
+        if (tabsEl) tabsEl.style.display = 'none';
+        if (dividerEl) dividerEl.style.display = 'none';
+        if (footNoteEl) footNoteEl.style.display = 'none';
+        setMode('login');
+      }
+    })
+    .catch(function () {});
+
+  if (registrationEnabled && (window.location.hash === '#register' || urlParams.get('tab') === 'register')) {
     setMode('register');
   }
 

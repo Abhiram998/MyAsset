@@ -152,6 +152,45 @@ async function run() {
         });
         assert.strictEqual(offPost.status, 403);
 
+        // 4b. MYASSET_V2_DEMO_MODE=true alone in production MUST NOT enable simulator
+        const { isStagingDemoSimulatorEnabled } = require('../server/config/envIsolation');
+        process.env.VERCEL_ENV = 'production';
+        process.env.MYASSET_V2_DEMO_MODE = 'true';
+        assert.strictEqual(isStagingDemoSimulatorEnabled(), false);
+
+        // 4c. V1 Production host (myasset.vercel.app) MUST NEVER enable simulator even with all flags
+        process.env.VERCEL_PROJECT_PRODUCTION_URL = 'myasset.vercel.app';
+        process.env.MYASSET_V2_STAGING = 'true';
+        process.env.MYASSET_V2_POSTGRES_URL = 'postgresql://demo:pass@ep-demo.neon.tech/neondb_demo?sslmode=require';
+        process.env.MYASSET_V2_COOKIE_SECRET = process.env.COOKIE_SECRET;
+        assert.strictEqual(isStagingDemoSimulatorEnabled(), false);
+
+        // 4d. Separate demo project (myasset-v2-demo.vercel.app) WITH full isolated V2 config enables simulator
+        process.env.VERCEL_PROJECT_PRODUCTION_URL = 'myasset-v2-demo.vercel.app';
+        assert.strictEqual(isStagingDemoSimulatorEnabled(), true);
+
+        // Clean up demo env overrides before remaining tests
+        delete process.env.VERCEL_ENV;
+        delete process.env.VERCEL_PROJECT_PRODUCTION_URL;
+        delete process.env.MYASSET_V2_DEMO_MODE;
+        delete process.env.MYASSET_V2_STAGING;
+        delete process.env.MYASSET_V2_POSTGRES_URL;
+        delete process.env.MYASSET_V2_COOKIE_SECRET;
+
+        // 4e. Public registration disablement
+        const cfgEnabled = await (await fetch(`${API}/auth/config`)).json();
+        assert.strictEqual(cfgEnabled.registrationEnabled, true);
+        process.env.MYASSET_DISABLE_PUBLIC_REGISTRATION = 'true';
+        const cfgDisabled = await (await fetch(`${API}/auth/config`)).json();
+        assert.strictEqual(cfgDisabled.registrationEnabled, false);
+        const regBlocked = await fetch(`${API}/auth/register`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Origin: `http://127.0.0.1:${port}` },
+            body: JSON.stringify({ companyName: 'BlockedOrg', firstName: 'A', lastName: 'B', email: 'blocked@example.com', password: 'Password123!' })
+        });
+        assert.strictEqual(regBlocked.status, 403);
+        delete process.env.MYASSET_DISABLE_PUBLIC_REGISTRATION;
+
         // Re-enable for staging simulator flow
         process.env.MYASSET_ALLOW_STAGING_SIMULATOR = 'true';
         const onStatus = await (await fetch(`${API}/ble/simulator/status`, { headers: getHeaders(orgA) })).json();
