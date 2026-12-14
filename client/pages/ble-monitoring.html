@@ -3,10 +3,176 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>MyAsset — BLE Gateways &amp; Monitoring</title>
+<title>MyAsset — BLE Asset Monitoring</title>
 <link rel="stylesheet" href="../css/tokens.css">
 <link rel="stylesheet" href="../css/app-shell.css">
 <style>
+  .ble-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+    margin-bottom: 18px;
+  }
+  .ble-kpi-card {
+    background: var(--panel-bg);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    padding: 16px 18px;
+    box-shadow: var(--shadow-card);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .ble-kpi-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .ble-kpi-icon {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--podium-bg);
+    color: var(--brand-primary);
+  }
+  .ble-kpi-icon svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; }
+  .ble-kpi-val {
+    font-family: 'Outfit', sans-serif;
+    font-size: 28px;
+    font-weight: 700;
+    line-height: 1.1;
+    color: var(--text-primary);
+  }
+  .ble-kpi-sub { font-size: 12px; color: var(--text-secondary); }
+
+  .ble-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+  }
+  .ble-section-title { font-size: 16px; font-weight: 700; margin: 0; color: var(--text-primary); }
+  .ble-section-count { font-size: 12px; color: var(--text-secondary); font-weight: 500; }
+
+  .ble-cards-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+    gap: 12px;
+  }
+  .ble-item-card {
+    background: var(--panel-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    transition: box-shadow 0.15s ease, border-color 0.15s ease;
+  }
+  .ble-item-card:hover {
+    border-color: var(--border-strong);
+    box-shadow: var(--shadow-card);
+  }
+  .ble-item-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .ble-item-title { font-weight: 700; font-size: 14.5px; color: var(--text-primary); }
+  .ble-item-sub { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+  .ble-meta-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 12px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border-subtle);
+    font-size: 12px;
+  }
+  .ble-meta-label { display: block; font-size: 11px; color: var(--text-tertiary); font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; }
+  .ble-meta-val { color: var(--text-primary); font-weight: 500; word-break: break-word; }
+
+  .ble-sim-panel {
+    margin-bottom: 18px;
+    border: 1px solid #EBD7A7;
+    border-left: 4px solid var(--brand-accent);
+    background: linear-gradient(180deg, #FFFDF7 0%, #FFFDF8 100%);
+  }
+  .ble-sim-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .ble-sim-actions {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .ble-sim-feedback {
+    font-size: 12.5px;
+    padding: 6px 10px;
+    border-radius: var(--radius-sm);
+    display: none;
+  }
+  .ble-sim-feedback.ok { display: inline-block; background: var(--status-ok-bg); color: var(--status-ok-text); }
+  .ble-sim-feedback.attn { display: inline-block; background: var(--status-attn-bg); color: var(--status-attn-text); }
+  .ble-sim-feedback.err { display: inline-block; background: var(--status-alert-bg); color: var(--status-alert-text); }
+
+  .ble-exc-card {
+    background: var(--panel-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    padding: 14px 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  .ble-exc-card.is-open { border-left: 4px solid var(--accent-danger); background: #FFFCFC; }
+  .ble-exc-card.is-resolved { border-left: 4px solid var(--brand-primary); opacity: 0.88; }
+  .ble-exc-zones {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    margin-top: 6px;
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+
+  .pill-neutral { background: var(--status-neutral-bg); color: var(--status-neutral-text); }
+
+  .app-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    padding: 8px 14px; font-size: 13px; font-weight: 600; font-family: inherit;
+    border-radius: var(--radius-sm); border: 1px solid var(--border-strong);
+    background: var(--panel-surface); color: var(--text-primary);
+    cursor: pointer; transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+  }
+  .app-btn:hover:not(:disabled) { background: var(--podium-bg); border-color: var(--brand-primary); }
+  .app-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+  .app-btn.primary {
+    background: var(--brand-primary); color: #FFFDF8; border-color: var(--brand-primary);
+  }
+  .app-btn.primary:hover:not(:disabled) { background: var(--brand-secondary); border-color: var(--brand-secondary); }
+  .app-input {
+    width: 100%; padding: 8px 10px; font-size: 13px; font-family: inherit;
+    border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+    background: var(--panel-surface); color: var(--text-primary);
+  }
+
   .modal-overlay {
     position: fixed; inset: 0; background: rgba(18, 24, 20, 0.55); backdrop-filter: blur(4px);
     display: none; align-items: center; justify-content: center; z-index: 1000; padding: 20px;
@@ -14,10 +180,19 @@
   .modal-overlay.open { display: flex; }
   .modal-card {
     background: var(--panel-bg); border-radius: var(--radius-lg); border: 1px solid rgba(255,255,255,0.9);
-    box-shadow: 10px 16px 36px var(--shadow-dark); width: 100%; max-width: 520px; padding: 24px;
+    box-shadow: var(--shadow-overlay); width: 100%; max-width: 520px; padding: 24px;
   }
   .modal-field { margin-bottom: 12px; }
   .modal-field label { display: block; font-size: 12px; font-weight: 600; color: var(--text-secondary); margin-bottom: 4px; }
+
+  @media (max-width: 960px) {
+    .ble-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 540px) {
+    .app-content { padding-left: 14px; padding-right: 14px; }
+    .ble-kpi-grid { grid-template-columns: 1fr; }
+    .ble-cards-grid { grid-template-columns: 1fr; }
+  }
 </style>
 </head>
 <body>
@@ -34,47 +209,90 @@
     <main class="app-content">
       <div class="app-page-head">
         <div>
-          <h1 class="app-page-title">BLE Gateways &amp; Asset Monitoring</h1>
-          <p class="app-page-subtitle">Manage MyAsset Connect gateways, compatible BLE tags, signal quality indicators, and movement exceptions. RSSI is a noisy signal band, not exact distance.</p>
+          <h1 class="app-page-title">BLE Asset Monitoring</h1>
+          <p class="app-page-subtitle">Monitor MyAsset Connect gateway heartbeats, asset detection visibility, signal quality bands, and unexpected-zone movement exceptions.</p>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="app-btn" id="refreshBleBtn">↻ Refresh</button>
           <button type="button" class="app-btn" id="openEnrollGwBtn" style="display:none;">+ Enroll Gateway</button>
           <button type="button" class="app-btn primary" id="openRegTagBtn" style="display:none;">+ Register BLE Tag</button>
         </div>
       </div>
 
-      <section class="app-panel" id="bleSimulatorPanel" style="margin-bottom:16px; display:none; border-left:4px solid #d97706;">
-        <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+      <!-- Summary KPI Cards -->
+      <section class="ble-kpi-grid" aria-label="BLE Monitoring Summary">
+        <div class="ble-kpi-card">
+          <div class="ble-kpi-head"><span>Monitored Tags</span><span class="ble-kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path><line x1="7" y1="7" x2="7.01" y2="7"></line></svg></span></div>
+          <div class="ble-kpi-val" id="kpiTotalTags">—</div>
+          <div class="ble-kpi-sub" id="kpiTagsSub">Active enrolled BLE tags</div>
+        </div>
+        <div class="ble-kpi-card">
+          <div class="ble-kpi-head"><span>Detected Tags</span><span class="ble-kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.55a11 11 0 0 1 14.08 0"></path><path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path><line x1="12" y1="20" x2="12.01" y2="20"></line></svg></span></div>
+          <div class="ble-kpi-val" id="kpiDetectedTags">—</div>
+          <div class="ble-kpi-sub">Recently observed by a gateway</div>
+        </div>
+        <div class="ble-kpi-card">
+          <div class="ble-kpi-head"><span>Active Gateways</span><span class="ble-kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="8" rx="2"></rect><rect x="2" y="14" width="20" height="8" rx="2"></rect><line x1="6" y1="6" x2="6.01" y2="6"></line><line x1="6" y1="18" x2="6.01" y2="18"></line></svg></span></div>
+          <div class="ble-kpi-val" id="kpiActiveGateways">—</div>
+          <div class="ble-kpi-sub" id="kpiGatewaysSub">Enrolled zone scanners</div>
+        </div>
+        <div class="ble-kpi-card">
+          <div class="ble-kpi-head"><span>Open Exceptions</span><span class="ble-kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg></span></div>
+          <div class="ble-kpi-val" id="kpiOpenExceptions">—</div>
+          <div class="ble-kpi-sub">Movement alerts awaiting review</div>
+        </div>
+      </section>
+
+      <!-- Staging-Only Demo Simulator (Hidden in Production & Non-Admin Roles) -->
+      <section class="app-panel ble-sim-panel" id="bleSimulatorPanel" style="display:none;">
+        <div class="ble-section-head" style="margin-bottom:8px;">
           <div>
-            <h2 style="font-size:16px; margin:0 0 4px;">Staging Demo Simulator <span class="pill-badge pill-attn" style="font-size:10px; margin-left:6px;">SIMULATED</span></h2>
-            <p style="font-size:12px; color:var(--text-secondary); margin:0;">SIMULATED OBSERVATION CONTROLS — Sends a synthetic observation through the backend BLE ingestion engine; does NOT perform a physical Bluetooth scan.</p>
+            <h2 class="ble-section-title" style="display:flex; align-items:center; gap:8px;">
+              Staging Demo Simulator
+              <span class="pill-badge pill-attn" style="font-size:10px;">SIMULATED</span>
+            </h2>
+            <p style="font-size:12.5px; color:var(--text-secondary); margin:4px 0 0;">
+              SIMULATED OBSERVATION CONTROLS — Sends a synthetic observation through the backend BLE ingestion engine; does NOT perform a physical Bluetooth scan.
+            </p>
           </div>
         </div>
-        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:10px; margin-bottom:12px;">
+        <div class="ble-sim-grid">
           <div class="modal-field" style="margin-bottom:0;"><label for="simTagSelect">Registered BLE Tag</label><select id="simTagSelect" class="app-input"></select></div>
           <div class="modal-field" style="margin-bottom:0;"><label for="simGwASelect">Zone A Gateway (Expected Zone)</label><select id="simGwASelect" class="app-input"></select></div>
           <div class="modal-field" style="margin-bottom:0;"><label for="simGwBSelect">Zone B Gateway (Unexpected Zone)</label><select id="simGwBSelect" class="app-input"></select></div>
         </div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+        <div class="ble-sim-actions">
           <button type="button" class="app-btn" id="simZoneABtn">Simulate Zone A Observation</button>
           <button type="button" class="app-btn primary" id="simZoneBBtn">Simulate Zone B Observation</button>
-          <span id="simStatusText" style="font-size:12px; color:var(--text-secondary);"></span>
+          <span id="simStatusText" class="ble-sim-feedback" role="status" aria-live="polite"></span>
         </div>
       </section>
 
-      <section class="app-panel" style="margin-bottom:16px;">
-        <h2 style="font-size:16px; margin:0 0 10px;">Registered Gateways</h2>
-        <div id="bleGatewaysList" style="display:flex; flex-direction:column; gap:8px;"><p style="color:var(--text-secondary);">Loading gateways...</p></div>
+      <!-- Registered Gateways -->
+      <section class="app-panel" style="margin-bottom:18px;">
+        <div class="ble-section-head">
+          <h2 class="ble-section-title">Registered Gateways</h2>
+          <span class="ble-section-count" id="gwSectionCount"></span>
+        </div>
+        <div id="bleGatewaysList" class="ble-cards-grid"><p style="color:var(--text-secondary);">Loading gateways...</p></div>
       </section>
 
-      <section class="app-panel" style="margin-bottom:16px;">
-        <h2 style="font-size:16px; margin:0 0 10px;">Enrolled BLE Tags</h2>
-        <div id="bleTagsList" style="display:flex; flex-direction:column; gap:8px;"><p style="color:var(--text-secondary);">Loading tags...</p></div>
+      <!-- Enrolled BLE Tags -->
+      <section class="app-panel" style="margin-bottom:18px;">
+        <div class="ble-section-head">
+          <h2 class="ble-section-title">Enrolled BLE Tags</h2>
+          <span class="ble-section-count" id="tagSectionCount"></span>
+        </div>
+        <div id="bleTagsList" class="ble-cards-grid"><p style="color:var(--text-secondary);">Loading tags...</p></div>
       </section>
 
+      <!-- Movement & Monitoring Exceptions -->
       <section class="app-panel">
-        <h2 style="font-size:16px; margin:0 0 10px;">Movement &amp; Monitoring Exceptions</h2>
-        <div id="bleExceptionsList" style="display:flex; flex-direction:column; gap:8px;"><p style="color:var(--text-secondary);">Loading exceptions...</p></div>
+        <div class="ble-section-head">
+          <h2 class="ble-section-title">Movement &amp; Monitoring Exceptions</h2>
+          <span class="ble-section-count" id="excSectionCount"></span>
+        </div>
+        <div id="bleExceptionsList" style="display:flex; flex-direction:column; gap:10px;"><p style="color:var(--text-secondary);">Loading exceptions...</p></div>
       </section>
     </main>
   </div>
