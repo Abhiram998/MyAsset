@@ -52,6 +52,35 @@
         <div><span class="pill-badge ${e.severity === 'HIGH' ? 'pill-alert' : 'pill-attn'}" style="font-size:10px; margin-right:6px;">${esc(e.status)}</span><strong>${esc(e.exception_type)}</strong><div style="font-size:12px; color:var(--text-secondary);">${esc(e.message)}</div></div>
         <div>${['ADMIN', 'OPERATIONS MANAGER', 'SITE / CREW SUPERVISOR'].includes(role) && e.status === 'OPEN' ? `<button type="button" class="app-btn primary exc-res-btn" data-id="${e.id}">Resolve</button>` : ''}</div>
       </div>`).join('') : '<p style="color:var(--text-secondary);">No movement exceptions recorded.</p>';
+
+    const simPanel = document.getElementById('bleSimulatorPanel');
+    if (simPanel) {
+      let simEnabled = false;
+      if (role === 'ADMIN') {
+        const simStatus = await api('/api/v1/ble/simulator/status').catch(() => ({ enabled: false }));
+        simEnabled = Boolean(simStatus && simStatus.enabled);
+      }
+      simPanel.style.display = simEnabled ? '' : 'none';
+      if (simEnabled) {
+        const activeTags = tags.filter(t => t.enrollment_status === 'ACTIVE');
+        const activeGws = gws.filter(g => g.status === 'ENABLED');
+        document.getElementById('simTagSelect').innerHTML = activeTags.length
+          ? activeTags.map(t => `<option value="${esc(t.tag_identifier)}">${esc(t.tag_identifier)}${t.asset_name ? ' (' + esc(t.asset_name) + ')' : ''}</option>`).join('')
+          : '<option value="">No active BLE tags</option>';
+        const gwOptions = activeGws.length
+          ? activeGws.map(g => `<option value="${g.id}">${esc(g.gateway_code)} — ${esc(g.name)} (${esc(g.zone_name || 'N/A')})</option>`).join('')
+          : '<option value="">No enabled gateways</option>';
+        const gwASel = document.getElementById('simGwASelect');
+        const gwBSel = document.getElementById('simGwBSelect');
+        gwASel.innerHTML = gwOptions;
+        gwBSel.innerHTML = gwOptions;
+        const zoneAGw = activeGws.find(g => /zone\s*a/i.test(g.zone_name || '') || /zone\s*a/i.test(g.name || ''));
+        const zoneBGw = activeGws.find(g => /zone\s*b/i.test(g.zone_name || '') || /zone\s*b/i.test(g.name || ''));
+        if (zoneAGw) gwASel.value = String(zoneAGw.id);
+        if (zoneBGw) gwBSel.value = String(zoneBGw.id);
+        else if (activeGws.length > 1) gwBSel.value = String(activeGws[1].id);
+      }
+    }
   }
 
   document.addEventListener('DOMContentLoaded', () => {
@@ -129,6 +158,33 @@
         await loadAll();
       } catch (err) { toast(err.message, 'error'); }
     });
+
+    async function runSim(selectId, rssi, label) {
+      const gwId = Number(document.getElementById(selectId)?.value);
+      const tagIdent = document.getElementById('simTagSelect')?.value;
+      if (!gwId || !tagIdent) {
+        toast('Select an active BLE tag and enabled gateway first.', 'error');
+        return;
+      }
+      const statusEl = document.getElementById('simStatusText');
+      if (statusEl) statusEl.textContent = `Sending SIMULATED ${label} observation...`;
+      try {
+        const res = await api('/api/v1/ble/simulator/observe', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ gateway_id: gwId, tag_identifier: tagIdent, rssi })
+        });
+        const msg = `SIMULATED ${label}: accepted=${res.accepted}, exceptions_raised=${res.exceptions_raised}`;
+        if (statusEl) statusEl.textContent = msg;
+        toast(msg, res.exceptions_raised > 0 ? 'warning' : 'success');
+        await loadAll();
+      } catch (err) {
+        if (statusEl) statusEl.textContent = err.message;
+        toast(err.message, 'error');
+      }
+    }
+    document.getElementById('simZoneABtn')?.addEventListener('click', () => runSim('simGwASelect', -48, 'Zone A'));
+    document.getElementById('simZoneBBtn')?.addEventListener('click', () => runSim('simGwBSelect', -58, 'Zone B'));
 
     loadAll().catch(err => toast(err.message, 'error'));
   });

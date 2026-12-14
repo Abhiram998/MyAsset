@@ -3,6 +3,7 @@ const { connect } = require('../db/database');
 const auditService = require('./audit.service');
 const responsibilityService = require('./responsibility.service');
 const { assertZoneInOrg, assertAssetInOrg } = require('../utils/tenantScope');
+const { isStagingDemoSimulatorEnabled } = require('../config/envIsolation');
 
 const MAX_BATCH_SIZE = 100;
 const STALE_AFTER_MS = 2 * 60 * 1000;
@@ -430,6 +431,86 @@ class BleService {
         );
         await auditService.record({ actor, action: 'RESOLVED_BLE_EXCEPTION', entityType: 'ble_monitoring_exception', entityId: ex.id, newState: { status: 'RESOLVED' }, reason: String(notes).trim() });
         return await db.get('SELECT * FROM ble_monitoring_exceptions WHERE id = ?', [ex.id]);
+    }
+
+    getSimulatorStatus(actor) {
+        return {
+            enabled: Boolean(actor && actor.role_name === 'ADMIN' && isStagingDemoSimulatorEnabled())
+        };
+    }
+
+    async simulateObservation(actor, { gateway_id, tag_identifier, rssi = -55 } = {}) {
+        if (!isStagingDemoSimulatorEnabled()) {
+            const err = new Error('Staging BLE simulator is disabled in production');
+            err.status = 403;
+            throw err;
+        }
+        if (!actor || actor.role_name !== 'ADMIN') {
+            const err = new Error('Only Admins can run the staging BLE simulator');
+            err.status = 403;
+            throw err;
+        }
+        const gwId = Number(gateway_id);
+        const ident = String(tag_identifier || '').trim().toUpperCase();
+        if (!gwId || !ident) {
+            const err = new Error('gateway_id and tag_identifier are required');
+            err.status = 400;
+            throw err;
+        }
+
+        const db = connect();
+        const gw = await db.get('SELECT * FROM ble_gateways WHERE id = ? AND organization_id = ?', [gwId, actor.organization_id]);
+        if (!gw) {
+            const err = new Error('Gateway not found');
+            err.status = 404;
+            throw err;
+        }
+        if (gw.status !== 'ENABLED') {
+            const err = new Error(`Gateway is ${gw.status}`);
+            err.status = 409;
+            throw err;
+        }
+
+        const tag = await db.get(
+            `SELECT id, tag_identifier, asset_id FROM ble_tags WHERE organization_id = ? AND tag_identifier = ? AND enrollment_status = 'ACTIVE'`,
+            [actor.organization_id, ident]
+        );
+        if (!tag) {
+            const err = new Error('Active BLE tag not found in organization');
+            err.status = 404;
+            throw err;
+        }
+
+        const parsedRssi = Number(rssi);
+        const safeRssi = Number.isFinite(parsedRssi) && parsedRssi <= 0 && parsedRssi >= -120 ? parsedRssi : -55;
+        const result = await this.ingestObservations(gw, [{
+            idempotency_key: `sim-${crypto.randomUUID()}`,
+            tag_identifier: tag.tag_identifier,
+            rssi: safeRssi,
+            observed_at: new Date().toISOString()
+        }]);
+
+        await auditService.record({
+            actor,
+            action: 'SIMULATED_BLE_OBSERVATION',
+            entityType: 'ble_gateway',
+            entityId: gw.id,
+            newState: {
+                is_simulated: true,
+                gateway_code: gw.gateway_code,
+                zone_id: gw.zone_id,
+                tag_identifier: tag.tag_identifier,
+                accepted: result.accepted,
+                exceptions_raised: result.exceptions_raised
+            }
+        });
+
+        return {
+            simulated: true,
+            disclaimer: 'SIMULATED observation processed by backend ingestion (not a physical BLE scan).',
+            gateway: { id: gw.id, gateway_code: gw.gateway_code, name: gw.name, zone_id: gw.zone_id },
+            ...result
+        };
     }
 }
 

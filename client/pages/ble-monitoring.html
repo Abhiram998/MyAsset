@@ -43,6 +43,25 @@
         </div>
       </div>
 
+      <section class="app-panel" id="bleSimulatorPanel" style="margin-bottom:16px; display:none; border-left:4px solid #d97706;">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+          <div>
+            <h2 style="font-size:16px; margin:0 0 4px;">Staging Demo Simulator <span class="pill-badge pill-attn" style="font-size:10px; margin-left:6px;">SIMULATED</span></h2>
+            <p style="font-size:12px; color:var(--text-secondary); margin:0;">SIMULATED OBSERVATION CONTROLS — Sends a synthetic observation through the backend BLE ingestion engine; does NOT perform a physical Bluetooth scan.</p>
+          </div>
+        </div>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:10px; margin-bottom:12px;">
+          <div class="modal-field" style="margin-bottom:0;"><label for="simTagSelect">Registered BLE Tag</label><select id="simTagSelect" class="app-input"></select></div>
+          <div class="modal-field" style="margin-bottom:0;"><label for="simGwASelect">Zone A Gateway (Expected Zone)</label><select id="simGwASelect" class="app-input"></select></div>
+          <div class="modal-field" style="margin-bottom:0;"><label for="simGwBSelect">Zone B Gateway (Unexpected Zone)</label><select id="simGwBSelect" class="app-input"></select></div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <button type="button" class="app-btn" id="simZoneABtn">Simulate Zone A Observation</button>
+          <button type="button" class="app-btn primary" id="simZoneBBtn">Simulate Zone B Observation</button>
+          <span id="simStatusText" style="font-size:12px; color:var(--text-secondary);"></span>
+        </div>
+      </section>
+
       <section class="app-panel" style="margin-bottom:16px;">
         <h2 style="font-size:16px; margin:0 0 10px;">Registered Gateways</h2>
         <div id="bleGatewaysList" style="display:flex; flex-direction:column; gap:8px;"><p style="color:var(--text-secondary);">Loading gateways...</p></div>

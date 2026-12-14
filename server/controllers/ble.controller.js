@@ -53,6 +53,14 @@ class BleController {
             res.status(err.status || 500).json({ error: err.status ? err.message : 'Observation ingestion failed' });
         }
     }
+    async getSimulatorStatus(req, res) {
+        try { res.json(bleService.getSimulatorStatus(req.user)); }
+        catch (err) { res.status(err.status || 500).json({ error: err.status ? err.message : 'Failed to load simulator status' }); }
+    }
+    async simulateObservation(req, res) {
+        try { res.json(await bleService.simulateObservation(req.user, req.body || {})); }
+        catch (err) { res.status(err.status || 500).json({ error: err.status ? err.message : 'Simulated observation failed' }); }
+    }
 }
 
 module.exports = new BleController();

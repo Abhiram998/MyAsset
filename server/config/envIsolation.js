@@ -45,8 +45,15 @@ function resolveCookieSecretRaw() {
     return process.env.MYASSET_V2_COOKIE_SECRET || process.env.COOKIE_SECRET || '';
 }
 
+function isStagingDemoSimulatorEnabled() {
+    if (process.env.VERCEL_ENV === 'production') return false;
+    if (isV2IsolatedStaging()) return true;
+    return process.env.NODE_ENV === 'test' && process.env.MYASSET_ALLOW_STAGING_SIMULATOR === 'true';
+}
+
 module.exports = {
     isV2IsolatedStaging,
+    isStagingDemoSimulatorEnabled,
     resolvePgConnectionString,
     resolveCookieSecretRaw
 };

@@ -70,3 +70,6 @@ __pycache__/
 gateway_buffer.sqlite*
 gateway/myasset_connect/*.log
 gateway/myasset_connect/.env
+
+# Isolated local review demo environment
+.local-review-demo/

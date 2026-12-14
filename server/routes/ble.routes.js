@@ -23,4 +23,8 @@ router.post('/tags/:id/deactivate', requireRole(['ADMIN', 'OPERATIONS MANAGER'])
 router.get('/exceptions', requireRole(['ADMIN', 'OPERATIONS MANAGER', 'SITE / CREW SUPERVISOR', 'MAINTENANCE STAFF']), bleController.listExceptions);
 router.post('/exceptions/:id/resolve', requireRole(['ADMIN', 'OPERATIONS MANAGER', 'SITE / CREW SUPERVISOR']), bleController.resolveException);
 
+// Staging-only Admin demo simulator (disabled in production; never exposes gateway tokens)
+router.get('/simulator/status', requireRole(['ADMIN']), bleController.getSimulatorStatus);
+router.post('/simulator/observe', requireRole(['ADMIN']), bleController.simulateObservation);
+
 module.exports = router;
