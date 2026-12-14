@@ -109,6 +109,35 @@ async function run() {
             if (origStor !== undefined) process.env.STORAGE_PROVIDER = origStor;
         }
 
+        // 5. Proxy trust & spoofed X-Forwarded-For rate-limit test (express 5 + express-rate-limit v8)
+        const express = require('express');
+        const rateLimit = require('express-rate-limit');
+        const proxyApp = express();
+        proxyApp.set('trust proxy', 1);
+        proxyApp.use(rateLimit({ windowMs: 60000, max: 2, standardHeaders: true, legacyHeaders: false }));
+        proxyApp.get('/ip', (req, res) => res.json({ ip: req.ip }));
+        const proxySrv = http.createServer(proxyApp);
+        await new Promise(res => proxySrv.listen(0, '127.0.0.1', res));
+        const proxyBase = `http://127.0.0.1:${proxySrv.address().port}`;
+        try {
+            // Spoofing leftmost IP must NOT bypass rate limit for rightmost IP 198.51.100.42
+            const r1 = await fetch(`${proxyBase}/ip`, { headers: { 'X-Forwarded-For': '203.0.113.10, 198.51.100.42' } });
+            assert.strictEqual(r1.status, 200);
+            assert.strictEqual((await r1.json()).ip, '198.51.100.42');
+
+            const r2 = await fetch(`${proxyBase}/ip`, { headers: { 'X-Forwarded-For': '203.0.113.99, 198.51.100.42' } });
+            assert.strictEqual(r2.status, 200);
+
+            const r3 = await fetch(`${proxyBase}/ip`, { headers: { 'X-Forwarded-For': '203.0.113.200, 198.51.100.42' } });
+            assert.strictEqual(r3.status, 429, 'Spoofed leftmost XFF must not bypass 1-hop rate limit!');
+
+            // Different real client IP gets its own independent bucket
+            const rOther = await fetch(`${proxyBase}/ip`, { headers: { 'X-Forwarded-For': '198.51.100.77' } });
+            assert.strictEqual(rOther.status, 200);
+        } finally {
+            proxySrv.close();
+        }
+
         console.log('ALL PHASE 10C READINESS & STORAGE CONTRACT TESTS PASSED!');
     } finally {
         server.close();
